@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>שעות — work hours in your own Google Sheet</title>
+<meta name="description" content="שעות (Shaot) is a small Android app that records your working hours in a Google Sheet that you own.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root { --gold:#B49D5E; --gold-deep:#6E5A22; --cream:#F2ECE0; --paper:#FBF8F1; --ink:#2A251A; --muted:#5E5644; --line:#E2D9C4; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+  header { text-align:center; }
+  header img { width:132px; height:auto; }
+  h1 { font-size: 3rem; margin: 8px 0 0; color: var(--gold-deep); letter-spacing: .02em; }
+  .tagline { font-size: 1.2rem; color: var(--muted); margin: 4px 0 0; }
+  .pron { color: var(--muted); font-size: .95rem; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-top: 24px; }
+  h2 { font-size: 1.25rem; margin: 0 0 8px; color: var(--gold-deep); }
+  ul { padding-left: 1.2em; margin: 8px 0 0; }
+  li { margin: 6px 0; }
+  a { color: var(--gold-deep); }
+  code { background: var(--cream); padding: 1px 6px; border-radius: 6px; font-size: .92em; }
+  footer { margin-top: 32px; text-align: center; color: var(--muted); font-size: .95rem; }
+  footer a { margin: 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="logo.svg" alt="שעות logo: a clock with orbiting rings">
+    <h1 lang="he" dir="rtl">שעות</h1>
+    <p class="pron">“Sha‘ot”: Hebrew for “hours”</p>
+    <p class="tagline">Track your working hours in a Google Sheet you own.</p>
+  </header>
+
+  <section>
+    <h2>What it does</h2>
+    <ul>
+      <li><strong>Clock in and out</strong> with one tap. Change the time if you forgot, mark the day as <em>Office</em> or <em>Away</em>, and add a note.</li>
+      <li>Every session becomes a row in a Google Sheet in <strong>your own Google Drive</strong>. You can open it, edit it by hand, and share view-only access with anyone you choose.</li>
+      <li><strong>A regular weekly schedule.</strong> On scheduled days when you didn’t clock in and out, an end-of-day reminder offers to log the scheduled hours. You can do it straight from the notification.</li>
+      <li><strong>An optional prompt when you arrive.</strong> When your phone joins your work Wi-Fi or enters your work location, it asks whether to clock you in.</li>
+      <li>It works offline. Entries are saved on the phone and written to the sheet once you’re connected.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>How it uses your Google account</h2>
+    <p>The app asks for a single permission: <code>drive.file</code>. This lets it create a spreadsheet in your Drive and read, update and share <strong>only the files the app itself created</strong>. It can’t see or change any other file in your Drive.</p>
+    <p>It uses that access to:</p>
+    <ul>
+      <li>create your hours sheet and find it again after a reinstall or on a new phone;</li>
+      <li>write your clock-ins, clock-outs and scheduled hours to it;</li>
+      <li>read that sheet back, so changes you make by hand show up in the app;</li>
+      <li>add or remove view-only access for the people you choose, and only when you ask.</li>
+    </ul>
+    <p>There is no server of ours. Your data goes only between your phone and Google. Details are in the <a href="privacy.html">privacy policy</a>.</p>
+  </section>
+
+  <section>
+    <h2>Get it</h2>
+    <p>The app is in early testing and isn’t in Google Play yet. The source code is on <a href="https://github.com/osteradamapps/clockin">GitHub</a>.</p>
+  </section>
+
+  <footer>
+    <a href="privacy.html">Privacy policy</a> ·
+    <a href="https://github.com/osteradamapps/clockin">Source code</a> ·
+    <a href="https://github.com/osteradamapps/clockin/issues">Contact / support</a>
+    <p>© 2026 osteradamapps</p>
+  </footer>
+</main>
+</body>
+</html>

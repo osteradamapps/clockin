@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy — שעות</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root { --gold-deep:#6E5A22; --cream:#F2ECE0; --paper:#FBF8F1; --ink:#2A251A; --muted:#5E5644; --line:#E2D9C4; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; }
+  .top { display:flex; align-items:center; gap:14px; text-decoration:none; color:inherit; }
+  .top img { width:48px; height:auto; }
+  .top span { font-size:1.6rem; color:var(--gold-deep); font-weight:600; }
+  article { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 28px 32px; margin-top: 20px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  .meta { color: var(--muted); margin: 0 0 20px; }
+  h2 { font-size: 1.2rem; margin: 28px 0 6px; color: var(--gold-deep); }
+  ul { padding-left: 1.2em; } li { margin: 6px 0; }
+  a { color: var(--gold-deep); }
+  code { background: var(--cream); padding: 1px 6px; border-radius: 6px; font-size: .92em; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; border-top: 1px solid var(--line); padding: 8px 8px 8px 0; }
+  th { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <a class="top" href="./"><img src="logo.svg" alt=""><span lang="he" dir="rtl">שעות</span></a>
+  <article>
+    <h1>Privacy policy</h1>
+    <p class="meta">Effective 3 December 2026 · Applies to the Android app “שעות” (package <code>com.osteradamapps.clockin</code>)</p>
+
+    <p>שעות (“the app”) records your working hours in a Google Sheet in your own Google account. It is built so that your data stays between your phone and Google. The developer runs no server and receives none of your data.</p>
+
+    <h2>What the app accesses and why</h2>
+    <table>
+      <tr><th>Data</th><th>Purpose</th><th>Where it is kept</th></tr>
+      <tr><td>Your Google account e-mail address</td><td>To identify the account the sheet belongs to and to show it in Settings</td><td>On your phone only</td></tr>
+      <tr><td>Your hours log: dates, clock-in and clock-out times, Office/Away, notes</td><td>The core function of the app</td><td>On your phone until it is written to the sheet, and in your Google Sheet</td></tr>
+      <tr><td>Your weekly schedule and reminder time</td><td>To offer to log scheduled hours at the end of the day</td><td>On your phone only</td></tr>
+      <tr><td>Work Wi-Fi network name and work location (optional)</td><td>To notice when you arrive at work and ask whether to clock you in</td><td>On your phone only. Never transmitted.</td></tr>
+      <tr><td>E-mail addresses you enter to share the sheet</td><td>To give those people view-only access</td><td>Sent to Google Drive as sheet permissions, at your request</td></tr>
+    </table>
+
+    <h2>Google user data</h2>
+    <p>The app requests one Google permission: <code>https://www.googleapis.com/auth/drive.file</code>. This gives it access only to files the app itself creates in your Google Drive. It cannot see, read or change any other file in your Drive. The app uses this access to:</p>
+    <ul>
+      <li>create your hours spreadsheet, and find it again after you reinstall or switch phones;</li>
+      <li>write and update rows in that spreadsheet, and read it back so your manual edits appear in the app;</li>
+      <li>add, list and remove view-only access for the people you choose, only when you ask.</li>
+    </ul>
+    <p>The app’s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google user data is used only to provide the features described above. It is not transferred to anyone else, not used for advertising, not sold, and not used to train AI models. No person reads it.</p>
+    <p>Access tokens are obtained from Google Play services when needed and are not stored by the app.</p>
+
+    <h2>Location and Wi-Fi</h2>
+    <p>Arrival detection is off by default. If you turn it on, Android requires location permission, including “Allow all the time”, before the app can recognise your work Wi-Fi network or work location while the app is closed. The work location you save and the network name are kept on your phone. They are used only to trigger the “Clock in?” notification and are never sent anywhere. The location fence is registered with Google Play services on your device.</p>
+
+    <h2>What the app does not do</h2>
+    <ul>
+      <li>It does not include analytics, advertising or crash-reporting SDKs.</li>
+      <li>It does not send data to the developer or any third party, other than Google when it stores your sheet.</li>
+      <li>It does not include its local data in Android cloud backups.</li>
+    </ul>
+
+    <h2>Sharing</h2>
+    <p>Your sheet is private to your Google account until you share it. When you share it from the app, the people you choose get view-only access through Google Drive, and Google may e-mail them a link. You can remove their access in the app or in Google Drive at any time.</p>
+
+    <h2>Retention and deletion</h2>
+    <ul>
+      <li><strong>On your phone:</strong> signing out removes the account and any unsynced entries. Uninstalling the app removes all of its local data.</li>
+      <li><strong>In Google Drive:</strong> the spreadsheet is your file. Delete it in Google Drive whenever you like.</li>
+      <li><strong>The app’s access:</strong> remove it at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, or by ticking “Also remove the app’s access” when signing out.</li>
+    </ul>
+
+    <h2>Security</h2>
+    <p>All communication with Google uses HTTPS. The app requests only the permissions listed above. Its internal components are not reachable by other apps.</p>
+
+    <h2>Children</h2>
+    <p>The app is not directed at children under 13 and does not knowingly collect data from them.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the new version will be posted on this page with a new effective date.</p>
+
+    <h2>Contact</h2>
+    <p>For questions or requests, open an issue at <a href="https://github.com/osteradamapps/clockin/issues">github.com/osteradamapps/clockin/issues</a>.</p>
+  </article>
+</main>
+</body>
+</html>
