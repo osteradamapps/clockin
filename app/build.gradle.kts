@@ -43,8 +43,11 @@ android {
     buildTypes {
         debug {
             // Debug builds can run a local "demo" backend (no Google account) for QA.
+            // They install side by side with the real app (own package, standard debug key),
+            // so a debuggable build can never replace the release app or read its data.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             buildConfigField("boolean", "DEMO_MODE_AVAILABLE", "true")
-            if (hasSigningKey) signingConfig = signingConfigs.getByName("clockin")
         }
         release {
             isMinifyEnabled = true

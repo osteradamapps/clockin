@@ -55,7 +55,7 @@ object Notifications {
 
     fun showEndOfDay(context: Context, plan: EndOfDayPlan) {
         val text = describe(context, plan.localDate, plan.timeIn, plan.timeOut, plan.location)
-        val detail = if (plan.usesClockIn) context.getString(R.string.eod_detail_clock_in, TimeFormat.hhmm(plan.timeIn)) else context.getString(R.string.eod_detail_schedule)
+        val detail = if (plan.usesClockIn) context.getString(R.string.eod_detail_clock_in, time(context, plan.timeIn)) else context.getString(R.string.eod_detail_schedule)
         val n = base(context, CHANNEL_REMINDERS)
             .setContentTitle(context.getString(R.string.eod_title))
             .setContentText(text)
@@ -74,9 +74,9 @@ object Notifications {
     fun showArrival(context: Context, date: LocalDate, timeIn: Int, signal: String) {
         val n = base(context, CHANNEL_ARRIVAL)
             .setContentTitle(context.getString(R.string.arrival_title))
-            .setContentText(context.getString(R.string.arrival_text, TimeFormat.hhmm(timeIn), context.getString(R.string.location_office), signal))
+            .setContentText(context.getString(R.string.arrival_text, time(context, timeIn), context.getString(R.string.location_office), signal))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .addAction(R.drawable.ic_stat_shaot, context.getString(R.string.arrival_action_clock_in, TimeFormat.hhmm(timeIn)),
+            .addAction(R.drawable.ic_stat_shaot, context.getString(R.string.arrival_action_clock_in, time(context, timeIn)),
                 NotificationActionReceiver.clockInIntent(context, date, timeIn))
             .addAction(R.drawable.ic_stat_shaot, context.getString(R.string.action_not_now),
                 NotificationActionReceiver.dismissIntent(context, ID_ARRIVAL))
@@ -130,12 +130,15 @@ object Notifications {
 
     // ---- helpers ----------------------------------------------------------------------
 
+    fun time(context: Context, minutes: Int): String =
+        TimeFormat.display(minutes, android.text.format.DateFormat.is24HourFormat(context))
+
     fun describe(context: Context, date: LocalDate, timeIn: Int, timeOut: Int, location: WorkLocation): String =
         context.getString(
             R.string.eod_text,
             TimeFormat.shortDate(date),
-            TimeFormat.hhmm(timeIn),
-            TimeFormat.hhmm(timeOut),
+            time(context, timeIn),
+            time(context, timeOut),
             context.getString(if (location == WorkLocation.OFFICE) R.string.location_office else R.string.location_away),
         )
 

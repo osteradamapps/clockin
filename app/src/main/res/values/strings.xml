@@ -71,6 +71,10 @@
     <string name="banner_auth">Google access expired, so new entries are waiting on this phone. Reconnect to sync them.</string>
     <string name="banner_sheet_missing">The hours sheet can’t be found (deleted or moved to trash).</string>
     <string name="banner_other">Some entries couldn’t be written to the sheet.</string>
+    <string name="banner_failed">%1$d entries were rejected by the sheet and set aside. Retry them, or discard them and fix the sheet by hand.</string>
+    <string name="discard">Discard</string>
+    <string name="check_again">Check again</string>
+    <string name="status_clocked_in_since">Still clocked in since %1$s, %2$s · %3$s. Set the time out and tap Clock out.</string>
     <string name="reconnect">Reconnect Google</string>
     <string name="recreate_sheet">Create a new sheet</string>
 
@@ -109,6 +113,8 @@
     <string name="settings_detection_hint">Set a work Wi-Fi network or location below — either one is enough.</string>
     <string name="settings_need_location">Location access is needed to recognise your work Wi-Fi or location.</string>
     <string name="settings_need_background">Choose “Allow all the time” so arrival can be detected while the app is closed.</string>
+    <string name="settings_location_off">Location is turned off on this phone, so arrival can’t be detected.</string>
+    <string name="settings_turn_on">Turn on</string>
     <string name="settings_work_wifi">Work Wi-Fi</string>
     <string name="settings_work_location">Work location</string>
     <string name="settings_location_set">Set · %1$d m radius</string>
@@ -116,9 +122,10 @@
     <string name="settings_version">שעות %1$s</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
-    <string name="sign_out_body">Your sheet stays in Google Drive and is found again when you sign back in. Your schedule and settings stay on this phone.</string>
+    <string name="sign_out_body">Your sheet stays in Google Drive and is found again when you sign back in with the same account. Your schedule and settings stay on this phone.</string>
     <string name="sign_out_pending">%1$d entries haven’t synced yet and will be lost.</string>
     <string name="sign_out_revoke">Also remove the app’s access to my Google account</string>
+    <string name="sign_out_revoke_warning">After removing access, Google may not let the app find this sheet again; signing back in could create a new sheet. The current sheet stays in your Drive either way.</string>
 
     <!-- Sharing -->
     <string name="share_explainer">People you add can open the sheet but not change it. Google e-mails them a link.</string>
@@ -128,6 +135,10 @@
     <string name="share_people">People with view access</string>
     <string name="share_nobody">Only you, for now.</string>
     <string name="share_can_view">Can view</string>
+    <string name="share_can_comment">Can comment</string>
+    <string name="share_can_edit">Can edit</string>
+    <string name="share_anyone">Anyone with the link</string>
+    <string name="share_domain">Anyone at %1$s</string>
     <string name="share_remove">Remove %1$s</string>
 
     <!-- Wi-Fi / location -->

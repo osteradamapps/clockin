@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -19,9 +20,9 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Login
-import androidx.compose.material.icons.outlined.Logout
-import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -51,8 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -71,6 +74,7 @@ import com.osteradamapps.clockin.model.Session
 import com.osteradamapps.clockin.ui.appContainer
 import com.osteradamapps.clockin.ui.components.LocationToggle
 import com.osteradamapps.clockin.ui.components.TimePickerDialog
+import com.osteradamapps.clockin.ui.components.rememberIs24Hour
 import com.osteradamapps.clockin.ui.components.locationLabel
 import com.osteradamapps.clockin.ui.onboarding.describeError
 import com.osteradamapps.clockin.ui.rememberGoogleAuthFlow
@@ -87,14 +91,15 @@ fun ClockScreen(account: AccountState) {
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var picker by rememberSaveable { mutableStateOf<String?>(null) } // "in" | "out"
+    val is24 = rememberIs24Hour()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
 
     LaunchedEffect(vm) {
         vm.events.collect { m ->
             val text = when (m) {
-                is ClockMessage.ClockedIn -> context.getString(R.string.msg_clocked_in, TimeFormat.hhmm(m.minutes))
-                is ClockMessage.ClockedOut -> context.getString(R.string.msg_clocked_out, TimeFormat.hhmm(m.minutes), TimeFormat.duration(m.durationMinutes))
+                is ClockMessage.ClockedIn -> context.getString(R.string.msg_clocked_in, TimeFormat.display(m.minutes, is24))
+                is ClockMessage.ClockedOut -> context.getString(R.string.msg_clocked_out, TimeFormat.display(m.minutes, is24), TimeFormat.duration(m.durationMinutes))
                 is ClockMessage.Rejected -> context.getString(when (m.reason) {
                     ActionResult.Reason.ALREADY_CLOCKED_IN -> R.string.msg_already_clocked_in
                     ActionResult.Reason.NOT_CLOCKED_IN -> R.string.msg_not_clocked_in
@@ -114,13 +119,17 @@ fun ClockScreen(account: AccountState) {
             Modifier
                 .fillMaxSize()
                 .padding(inner)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Header(state, account)
-            if (state.sync.problem != SyncProblem.NONE) SyncProblemBanner(state.sync.problem, account)
-            StatusLine(state)
+            if (state.sync.problem == SyncProblem.AUTH || state.sync.problem == SyncProblem.SHEET_MISSING) {
+                SyncProblemBanner(state.sync.problem, account)
+            }
+            if (state.failedCount > 0) FailedBanner(state.failedCount, state.sync.message, onRetry = vm::retryFailed, onDiscard = vm::discardFailed)
+            StatusLine(state, is24)
 
             val open = state.openSession
             BigClockCard(
@@ -136,13 +145,14 @@ fun ClockScreen(account: AccountState) {
                 onEdit = { picker = "in" },
                 onReset = { vm.editIn(null) },
                 tag = "time_in",
+                is24 = is24,
             ) {
                 Button(
                     onClick = { vm.clockIn() },
                     enabled = open == null,
                     modifier = Modifier.fillMaxWidth().height(56.dp).testTag("clock_in_button"),
                 ) {
-                    Icon(Icons.Outlined.Login, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null)
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.clock_in), style = MaterialTheme.typography.titleMedium)
                 }
@@ -157,13 +167,14 @@ fun ClockScreen(account: AccountState) {
                 onEdit = { picker = "out" },
                 onReset = { vm.editOut(null) },
                 tag = "time_out",
+                is24 = is24,
             ) {
                 FilledTonalButton(
                     onClick = { vm.clockOut() },
                     enabled = open != null,
                     modifier = Modifier.fillMaxWidth().height(56.dp).testTag("clock_out_button"),
                 ) {
-                    Icon(Icons.Outlined.Logout, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.clock_out), style = MaterialTheme.typography.titleMedium)
                 }
@@ -176,12 +187,12 @@ fun ClockScreen(account: AccountState) {
                 onValueChange = vm::setNote,
                 modifier = Modifier.fillMaxWidth().testTag("note_field"),
                 label = { Text(stringResource(R.string.note_optional)) },
-                leadingIcon = { Icon(Icons.Outlined.Notes, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             )
 
-            TodayList(state.sessions)
+            TodayList(state.sessions, is24)
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -253,28 +264,62 @@ private fun SyncProblemBanner(problem: SyncProblem, account: AccountState) {
                 SyncProblem.AUTH -> Button(onClick = { reconnect(account.email) }, modifier = Modifier.testTag("reconnect_button")) {
                     Text(stringResource(R.string.reconnect))
                 }
-                SyncProblem.SHEET_MISSING -> Button(
-                    onClick = { scope.launch { runCatching { setup.recreateSheet() }.onFailure { error = it } } },
-                    modifier = Modifier.testTag("recreate_sheet_button"),
-                ) { Text(stringResource(R.string.recreate_sheet)) }
-                else -> TextButton(onClick = { container.repository.kickSync() }) { Text(stringResource(R.string.retry)) }
+                SyncProblem.SHEET_MISSING -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { scope.launch { container.repository.refreshFromSheet() } },
+                        modifier = Modifier.testTag("check_sheet_again"),
+                    ) { Text(stringResource(R.string.check_again)) }
+                    Button(
+                        onClick = { scope.launch { runCatching { setup.recreateSheet() }.onFailure { error = it } } },
+                        modifier = Modifier.testTag("recreate_sheet_button"),
+                    ) { Text(stringResource(R.string.recreate_sheet)) }
+                }
+                else -> Unit
             }
         }
     }
 }
 
 @Composable
-private fun StatusLine(state: ClockUiState) {
+private fun FailedBanner(count: Int, message: String?, onRetry: () -> Unit, onDiscard: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = Modifier.fillMaxWidth().testTag("failed_banner"),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.banner_failed, count), color = MaterialTheme.colorScheme.onErrorContainer)
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRetry, modifier = Modifier.testTag("retry_failed")) { Text(stringResource(R.string.retry)) }
+                TextButton(onClick = onDiscard, modifier = Modifier.testTag("discard_failed")) { Text(stringResource(R.string.discard)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(state: ClockUiState, is24: Boolean) {
     val open = state.openSession
     val text = when {
+        open != null && state.openSinceEarlierDay -> stringResource(
+            R.string.status_clocked_in_since,
+            TimeFormat.shortDate(java.time.LocalDate.parse(open.date)),
+            TimeFormat.display(open.timeIn!!, is24),
+            locationLabel(open.location),
+        )
         open != null -> {
-            val elapsed = Math.floorMod(state.nowMinutes - (open.timeIn ?: state.nowMinutes), 24 * 60)
-            stringResource(R.string.status_clocked_in, TimeFormat.hhmm(open.timeIn!!), locationLabel(open.location), TimeFormat.duration(elapsed))
+            val elapsed = Math.floorMod(state.nowMinutes - open.timeIn!!, 24 * 60)
+            stringResource(R.string.status_clocked_in, TimeFormat.display(open.timeIn, is24), locationLabel(open.location), TimeFormat.duration(elapsed))
         }
         state.loggedTodayMinutes > 0 -> stringResource(R.string.status_logged_today, TimeFormat.duration(state.loggedTodayMinutes))
         else -> stringResource(R.string.status_not_clocked_in)
     }
-    Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("status_line"))
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (state.openSinceEarlierDay) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("status_line"),
+    )
 }
 
 @Composable
@@ -287,32 +332,18 @@ private fun BigClockCard(
     onEdit: () -> Unit,
     onReset: () -> Unit,
     tag: String,
+    is24: Boolean,
     action: @Composable () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("${tag}_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(caption, style = MaterialTheme.typography.labelMedium, color = if (isEdited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val editLabel = stringResource(R.string.edit_time, label)
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clickable(enabled = editable, onClick = onEdit)
-                        .semantics { contentDescription = editLabel }
-                        .testTag("${tag}_clock"),
-                ) {
-                    Text(
-                        TimeFormat.hhmm(minutes),
-                        style = ClockDigits,
-                        color = if (editable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("${tag}_value"),
-                    )
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleMedium)
+                    Text(caption, style = MaterialTheme.typography.labelMedium, color = if (isEdited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (editable) {
                     if (isEdited) {
@@ -330,13 +361,34 @@ private fun BigClockCard(
                     }
                 }
             }
+            val editLabel = stringResource(R.string.edit_time, label)
+            val (digits, suffix) = TimeFormat.clockParts(minutes, is24)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (editable) Modifier.clickable(onClickLabel = editLabel, onClick = onEdit) else Modifier)
+                    .testTag("${tag}_clock"),
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        append(digits)
+                        if (suffix != null) withStyle(SpanStyle(fontSize = 28.sp)) { append(" $suffix") }
+                    },
+                    style = ClockDigits,
+                    maxLines = 1,
+                    softWrap = false,
+                    color = if (editable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("${tag}_value"),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             action()
         }
     }
 }
 
 @Composable
-private fun TodayList(sessions: List<Session>) {
+private fun TodayList(sessions: List<Session>, is24: Boolean) {
     if (sessions.isEmpty()) return
     Card(
         modifier = Modifier.fillMaxWidth().testTag("today_list"),
@@ -349,7 +401,7 @@ private fun TodayList(sessions: List<Session>) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${s.timeIn?.let(TimeFormat::hhmm) ?: "—"} – ${s.timeOut?.let(TimeFormat::hhmm) ?: "…"}",
+                            "${s.timeIn?.let { TimeFormat.display(it, is24) } ?: "—"} – ${s.timeOut?.let { TimeFormat.display(it, is24) } ?: "…"}",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         val sub = listOfNotNull(locationLabel(s.location), s.note.takeIf { it.isNotBlank() }, s.source.takeIf { it.isNotBlank() }).joinToString(" · ")

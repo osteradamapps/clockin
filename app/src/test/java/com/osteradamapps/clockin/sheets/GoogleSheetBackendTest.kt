@@ -110,9 +110,11 @@ class GoogleSheetBackendTest {
         assertEquals(listOf("'My log'!C3", "'My log'!E3"), ranges)
     }
 
-    @Test fun `sharing lists only individual viewers and adds readers`() = runBlocking {
+    @Test fun `sharing lists everyone but the owner (incl link shares) and adds readers`() = runBlocking {
         val viewers = backend.listViewers()
-        assertEquals(listOf("boss@example.com"), viewers.map { it.email })
+        assertEquals(listOf("p1", "p2"), viewers.map { it.permissionId })
+        assertEquals("boss@example.com", viewers[0].email)
+        assertEquals("anyone", viewers[1].type)
         backend.addViewer("friend@example.com")
         val (req, body) = requests.last { it.first.method == "POST" }
         assertTrue(req.path!!.contains("sendNotificationEmail=true"))

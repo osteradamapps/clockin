@@ -52,14 +52,17 @@
         <receiver android:name=".detect.GeofenceReceiver" android:exported="false" />
         <receiver android:name=".detect.WifiReceiver" android:exported="false" />
 
-        <!-- System broadcasts after reboot / update / clock change: re-arm alarms and detection.
-             Exported because the system sends these; the receiver checks the action. -->
+        <!-- System broadcasts after reboot / update / clock change / location toggled: re-arm
+             alarms and detection. Exported because the system sends these; the receiver only
+             reacts to these actions and just schedules a re-arm (no data from the intent is used). -->
         <receiver android:name=".notify.SystemEventsReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
+                <!-- Allowed for manifest receivers (implicit-broadcast exception list). -->
+                <action android:name="android.location.PROVIDERS_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

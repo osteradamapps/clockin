@@ -26,7 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -90,6 +90,7 @@ import com.osteradamapps.clockin.ui.appContainer
 import com.osteradamapps.clockin.ui.components.SectionHeader
 import com.osteradamapps.clockin.ui.components.TimePickerDialog
 import com.osteradamapps.clockin.ui.components.locationLabel
+import com.osteradamapps.clockin.ui.components.rememberIs24Hour
 import com.osteradamapps.clockin.ui.onboarding.describeError
 import com.osteradamapps.clockin.util.TimeFormat
 import kotlinx.coroutines.launch
@@ -105,6 +106,7 @@ fun SettingsScreen(account: AccountState) {
     val settings by container.store.settings.collectAsState(initial = Settings())
     val pending by container.store.queue.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val is24 = rememberIs24Hour()
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
     var status by remember { mutableStateOf(WorkDetection.status(context)) }
     var notificationsOk by remember { mutableStateOf(Notifications.canPost(context)) }
@@ -197,7 +199,7 @@ fun SettingsScreen(account: AccountState) {
             Item(
                 icon = Icons.Outlined.Alarm,
                 title = stringResource(R.string.settings_reminder_time),
-                subtitle = TimeFormat.hhmm(settings.reminderMinutes),
+                subtitle = TimeFormat.display(settings.reminderMinutes, is24),
                 tag = "reminder_time",
                 enabled = settings.reminderEnabled,
                 onClick = { dialog = SettingsDialog.REMINDER_TIME },
@@ -229,6 +231,12 @@ fun SettingsScreen(account: AccountState) {
                     stringResource(R.string.settings_allow),
                     onClick = requestLocation,
                 )
+            } else if (settings.detectionEnabled && !status.locationOn) {
+                WarningCard(stringResource(R.string.settings_location_off), stringResource(R.string.settings_turn_on)) {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
             }
             Item(
                 icon = Icons.Outlined.Wifi,
@@ -257,7 +265,7 @@ fun SettingsScreen(account: AccountState) {
             SectionHeader(stringResource(R.string.settings_account))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error) },
-                leadingContent = { Icon(Icons.Outlined.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
                 modifier = Modifier.clickable { dialog = SettingsDialog.SIGN_OUT }.testTag("sign_out"),
             )
@@ -415,9 +423,22 @@ private fun ShareDialog(onDismiss: () -> Unit) {
                         v.forEach { viewer ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("viewer_row")) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(viewer.displayName ?: viewer.email, style = MaterialTheme.typography.bodyMedium)
-                                    if (viewer.displayName != null) Text(viewer.email, style = MaterialTheme.typography.bodySmall)
-                                    Text(stringResource(R.string.share_can_view), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val who = when (viewer.type) {
+                                        "anyone" -> stringResource(R.string.share_anyone)
+                                        "domain" -> stringResource(R.string.share_domain, viewer.domain ?: "")
+                                        else -> viewer.displayName ?: viewer.email
+                                    }
+                                    Text(who, style = MaterialTheme.typography.bodyMedium)
+                                    if (viewer.type in setOf("user", "group") && viewer.displayName != null) Text(viewer.email, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        stringResource(when (viewer.role) {
+                                            "writer", "fileOrganizer", "organizer" -> R.string.share_can_edit
+                                            "commenter" -> R.string.share_can_comment
+                                            else -> R.string.share_can_view
+                                        }),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (viewer.role == "reader") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                    )
                                 }
                                 IconButton(
                                     onClick = {
@@ -427,7 +448,7 @@ private fun ShareDialog(onDismiss: () -> Unit) {
                                         }
                                     },
                                     modifier = Modifier.testTag("remove_viewer"),
-                                ) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.share_remove, viewer.email)) }
+                                ) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.share_remove, viewer.email.ifBlank { viewer.type })) }
                             }
                         }
                     }
@@ -573,6 +594,9 @@ private fun SignOutDialog(account: AccountState, pendingCount: Int, onDismiss: (
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { revoke = !revoke }) {
                         Checkbox(checked = revoke, onCheckedChange = { revoke = it }, modifier = Modifier.testTag("revoke_checkbox"))
                         Text(stringResource(R.string.sign_out_revoke), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (revoke) {
+                        Text(stringResource(R.string.sign_out_revoke_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("revoke_warning"))
                     }
                 }
             }

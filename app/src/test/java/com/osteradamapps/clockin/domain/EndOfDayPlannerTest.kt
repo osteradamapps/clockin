@@ -45,6 +45,17 @@ class EndOfDayPlannerTest {
         assertTrue(plan.usesClockIn)
     }
 
+    @Test fun `open session after an earlier complete one is still offered for closing`() {
+        val sessions = listOf(
+            Session(sunday.toString(), 480, 720, WorkLocation.OFFICE),
+            Session(sunday.toString(), 780, null, WorkLocation.OFFICE),
+        )
+        val plan = EndOfDayPlanner.plan(sunday, schedule, sessions)!!
+        assertEquals(780, plan.timeIn)
+        assertEquals(18 * 60, plan.timeOut)
+        assertTrue(plan.usesClockIn)
+    }
+
     @Test fun `clock-in after the scheduled end offers nothing`() {
         val sessions = listOf(Session(sunday.toString(), 19 * 60, null, WorkLocation.OFFICE))
         assertNull(EndOfDayPlanner.plan(sunday, schedule, sessions))

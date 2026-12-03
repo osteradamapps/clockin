@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -150,7 +150,7 @@ fun OnboardingScreen() {
                             onClick = { state = SignInState.Working; startAuth(null) },
                             modifier = Modifier.fillMaxWidth().testTag("sign_in"),
                         ) {
-                            Icon(Icons.Outlined.Login, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null)
                             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                             Text(stringResource(R.string.onboarding_sign_in))
                         }

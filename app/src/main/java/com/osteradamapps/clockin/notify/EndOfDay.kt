@@ -5,7 +5,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.location.LocationManager
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
@@ -38,6 +40,17 @@ object EndOfDayScheduler {
         val now = ZonedDateTime.now(clock)
         val todayAt = now.toLocalDate().atTime(LocalTime.of(minutes / 60, minutes % 60)).atZone(clock.zone)
         return if (todayAt.isAfter(now)) todayAt else now.toLocalDate().plusDays(1).atTime(todayAt.toLocalTime()).atZone(clock.zone)
+    }
+
+    /**
+     * True when today's reminder time has passed but no check ran for today — the phone was
+     * off, or the reminder time was moved earlier. Such a check is run immediately.
+     */
+    fun needsCatchUp(clock: Clock, settings: Settings, handledDate: String?): Boolean {
+        if (!settings.reminderEnabled) return false
+        val now = ZonedDateTime.now(clock)
+        val minutesNow = now.hour * 60 + now.minute
+        return minutesNow >= settings.reminderMinutes && handledDate != now.toLocalDate().toString()
     }
 
     fun schedule(context: Context, settings: Settings, clock: Clock = Clock.systemDefaultZone()) {
@@ -73,6 +86,7 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val container = (applicationContext as ShaotApp).container
         val date = inputData.getString(KEY_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return Result.success()
+        container.store.setReminderHandledDate(date)
         val settings = container.store.settings.first()
         if (!settings.reminderEnabled || !container.store.account.first().hasSheet) return Result.success()
         val schedule = container.store.schedule.first()
@@ -94,7 +108,9 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) : CoroutineWork
         private const val KEY_DATE = "date"
 
         fun enqueue(context: Context, date: String) {
-            WorkManager.getInstance(context).enqueue(
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "end-of-day-$date",
+                ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<EndOfDayWorker>()
                     .setInputData(workDataOf(KEY_DATE to date))
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -104,17 +120,36 @@ class EndOfDayWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** Re-arms the reminder and work detection after reboot, app update, or a clock/zone change. */
+/**
+ * Re-arms the reminder and work detection after reboot, app update, a clock/zone change, or
+ * location being switched back on (geofences are dropped while it's off).
+ */
 class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> Unit
-            else -> return
+            Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
+            LocationManager.PROVIDERS_CHANGED_ACTION -> RearmWorker.enqueue(context)
         }
-        val app = context.applicationContext as ShaotApp
-        val pending = goAsync()
-        app.container.appScope.launchFinally(pending) { app.container.rearm() }
+    }
+}
+
+/**
+ * Re-arming can wait on Play services for several seconds, which is too long for a
+ * BroadcastReceiver, so receivers hand it to WorkManager.
+ */
+class RearmWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        (applicationContext as ShaotApp).container.rearm(force = true)
+        return Result.success()
+    }
+
+    companion object {
+        fun enqueue(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "rearm", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<RearmWorker>().build(),
+            )
+        }
     }
 }
 

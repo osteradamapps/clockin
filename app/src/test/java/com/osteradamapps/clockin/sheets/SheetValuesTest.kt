@@ -30,13 +30,16 @@ class SheetValuesTest {
         assertNull(SheetValues.parseTime(JsonPrimitive("")))
     }
 
-    @Test fun `formula-looking notes are stored as text (CWE-1236)`() {
+    @Test fun `notes are always stored as literal text (CWE-1236, no type coercion)`() {
         assertEquals("'=IMPORTXML(\"http://x\",\"//a\")", SheetValues.textCell("=IMPORTXML(\"http://x\",\"//a\")"))
         assertEquals("'+972 call", SheetValues.textCell("+972 call"))
-        assertEquals("'-1", SheetValues.textCell("-1"))
         assertEquals("'@here", SheetValues.textCell("@here"))
-        assertEquals("plain note", SheetValues.textCell("  plain note "))
-        assertEquals("a b", SheetValues.textCell("a\nb"))
+        assertEquals("'0501234567", SheetValues.textCell("0501234567"))
+        assertEquals("'1/2", SheetValues.textCell("1/2"))
+        assertEquals("'TRUE", SheetValues.textCell("TRUE"))
+        assertEquals("'plain note", SheetValues.textCell("  plain note "))
+        assertEquals("'a b", SheetValues.textCell("a\nb"))
+        assertEquals("", SheetValues.textCell("   "))
     }
 
     @Test fun `cells written to the sheet use locale-independent forms`() {

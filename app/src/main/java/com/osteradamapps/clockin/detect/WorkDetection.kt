@@ -39,6 +39,8 @@ import java.time.LocalTime
 data class DetectionStatus(
     val fineLocation: Boolean,
     val backgroundLocation: Boolean,
+    /** Device location switch; with it off Android hides Wi-Fi names and drops geofences. */
+    val locationOn: Boolean = true,
 ) {
     val canDetectInBackground: Boolean get() = fineLocation && backgroundLocation
 }
@@ -52,17 +54,29 @@ object WorkDetection {
     fun status(context: Context): DetectionStatus = DetectionStatus(
         fineLocation = granted(context, Manifest.permission.ACCESS_FINE_LOCATION),
         backgroundLocation = Build.VERSION.SDK_INT < 29 || granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        locationOn = context.getSystemService(android.location.LocationManager::class.java)
+            ?.let { androidx.core.location.LocationManagerCompat.isLocationEnabled(it) } ?: false,
     )
 
     private fun granted(context: Context, permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    /** Registers or removes the Wi-Fi and geofence triggers to match [settings]. */
-    suspend fun apply(context: Context, settings: Settings) {
+    /** What was last registered in this process; avoids re-registering on every screen resume. */
+    @Volatile private var lastApplied: String? = null
+
+    /**
+     * Registers or removes the Wi-Fi and geofence triggers to match [settings]. Unless
+     * [force] (reboot, app update, location toggled), nothing is re-registered when the
+     * settings and permissions are unchanged since the last call in this process.
+     */
+    suspend fun apply(context: Context, settings: Settings, force: Boolean = false) {
         val status = status(context)
         val active = settings.detectionEnabled && status.canDetectInBackground
+        val signature = listOf(active, settings.workSsid, settings.workGeofence, status.locationOn).toString()
+        if (!force && signature == lastApplied) return
         applyWifi(context, active && settings.workSsid != null)
         applyGeofence(context, settings.takeIf { active })
+        lastApplied = signature
     }
 
     // ---- Wi-Fi ------------------------------------------------------------------------
@@ -175,7 +189,13 @@ object ArrivalHandler {
 class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
-        if (event.hasError() || event.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
+        if (event.hasError()) {
+            // e.g. GEOFENCE_NOT_AVAILABLE when location was turned off: geofences are dropped,
+            // so re-register them (it succeeds once location is back on).
+            com.osteradamapps.clockin.notify.RearmWorker.enqueue(context)
+            return
+        }
+        if (event.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
         val app = context.applicationContext as ShaotApp
         val pending = goAsync()
         app.container.appScope.launchFinally(pending) {

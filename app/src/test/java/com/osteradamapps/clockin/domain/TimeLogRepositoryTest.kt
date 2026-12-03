@@ -109,6 +109,37 @@ class TimeLogRepositoryTest {
         assertEquals(1080, sheet.rows[0].timeOut)
     }
 
+    @Test fun `a session from yesterday can be clocked out across midnight`() = runBlocking {
+        val yesterday = today.minusDays(1)
+        assertEquals(ActionResult.Ok, repo.clockIn(22 * 60, WorkLocation.OFFICE, "", yesterday))
+        // Clock-in today is blocked until the open session is closed.
+        assertEquals(ActionResult.Rejected(ActionResult.Reason.ALREADY_CLOCKED_IN), repo.clockIn(540, WorkLocation.OFFICE, ""))
+        assertEquals(ActionResult.Ok, repo.clockOut(60, WorkLocation.OFFICE, "")) // 01:00 today
+        val s = repo.sessionsFor(yesterday).first().single()
+        assertEquals(60, s.timeOut)
+        assertEquals(180, s.durationMinutes) // 22:00 → 01:00
+        repo.syncPending()
+        assertEquals(yesterday, sheet.rows.single().date)
+        assertEquals(60, sheet.rows.single().timeOut)
+    }
+
+    @Test fun `a rejected write is set aside and later entries still sync`() = runBlocking {
+        repo.clockIn(540, WorkLocation.OFFICE, "")
+        sheet.failWith = com.osteradamapps.clockin.sheets.GoogleApiException(400, "INVALID_ARGUMENT", "Range exceeds grid limits")
+        assertEquals(SyncOutcome.FAILED, repo.syncPending())
+        assertEquals(1, store.failed.first().size)
+        assertTrue(store.pendingOps().isEmpty())
+
+        sheet.online()
+        repo.clockOut(1000, WorkLocation.OFFICE, "")
+        assertEquals(SyncOutcome.DONE, repo.syncPending()) // not blocked by the failed one
+        repo.retryFailed()
+        assertEquals(SyncOutcome.DONE, repo.syncPending())
+        assertTrue(store.failed.first().isEmpty())
+        assertEquals(1, sheet.rows.size) // clock-out appended full row; retried clock-in is idempotent
+        assertEquals(1000, sheet.rows[0].timeOut)
+    }
+
     @Test fun `refresh pulls manual sheet edits for the day when nothing is pending`() = runBlocking {
         sheet.rows += FakeSheet.Row(today, 480, 990, WorkLocation.OFFICE, "typed by hand", "")
         assertTrue(repo.refreshFromSheet(today))

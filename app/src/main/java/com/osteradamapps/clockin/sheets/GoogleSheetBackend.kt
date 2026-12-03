@@ -1,12 +1,13 @@
 package com.osteradamapps.clockin.sheets
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -19,29 +20,62 @@ import kotlinx.serialization.json.putJsonObject
 
 /**
  * Hours log in a Google spreadsheet the app created (drive.file scope).
- * The log tab is found by its sheetId, so renaming the tab in Sheets doesn't break the app.
+ * The log tab is found by its sheetId, so renaming it in Sheets doesn't break the app; if
+ * the tab was deleted it is recreated, and if columns were deleted they are re-added.
  */
 class GoogleSheetBackend(
     private val api: GoogleApi,
     private val spreadsheetId: String,
-) : SheetBackend, SheetSharing {
+) : SheetBackend, SheetSharing, SheetHealth {
 
-    private data class Tab(val title: String, val rowCount: Int)
+    private data class Tab(val title: String, val rowCount: Int, val columnCount: Int)
 
     private suspend fun tab(): Tab {
         val url = api.sheets("spreadsheets", spreadsheetId)
-            .addQueryParameter("fields", "sheets.properties(sheetId,title,gridProperties.rowCount)")
+            .addQueryParameter("fields", "sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))")
             .build()
-        val sheets = api.get(url)["sheets"]?.jsonArray ?: throw SheetMissingException("Spreadsheet has no tabs")
-        val props = sheets.map { it.jsonObject["properties"]!!.jsonObject }
-        val chosen = props.firstOrNull { it["sheetId"]?.jsonPrimitive?.int == LOG_SHEET_ID } ?: props.first()
+        val props = api.get(url)["sheets"]?.jsonArray.orEmpty().map { it.jsonObject["properties"]!!.jsonObject }
+        val log = props.firstOrNull { it["sheetId"]?.jsonPrimitive?.int == LOG_SHEET_ID }
+            ?: return recreateLogTab(props.map { it.str("title").orEmpty() }.toSet())
+        val grid = log["gridProperties"]?.jsonObject
         return Tab(
-            title = chosen["title"]!!.jsonPrimitive.content,
-            rowCount = chosen["gridProperties"]?.jsonObject?.get("rowCount")?.jsonPrimitive?.int ?: 1000,
+            title = log.str("title")!!,
+            rowCount = grid?.get("rowCount")?.jsonPrimitive?.int ?: 1000,
+            columnCount = grid?.get("columnCount")?.jsonPrimitive?.int ?: COLUMNS,
         )
     }
 
-    private fun a1(tabTitle: String, range: String): String = "'" + tabTitle.replace("'", "''") + "'!" + range
+    /** The user deleted the Log tab: add it back (with header and formatting) instead of writing elsewhere. */
+    private suspend fun recreateLogTab(existingTitles: Set<String>): Tab {
+        val title = generateSequence(1) { it + 1 }.map { if (it == 1) "Log" else "Log $it" }.first { it !in existingTitles }
+        batchUpdate(buildJsonArray {
+            addJsonObject {
+                putJsonObject("addSheet") {
+                    putJsonObject("properties") {
+                        put("sheetId", LOG_SHEET_ID)
+                        put("title", title)
+                        putJsonObject("gridProperties") { put("rowCount", 1000); put("columnCount", COLUMNS); put("frozenRowCount", 1) }
+                    }
+                }
+            }
+        })
+        SheetLayout.writeHeaderAndFormat(api, spreadsheetId, title)
+        return Tab(title, 1000, COLUMNS)
+    }
+
+    private suspend fun ensureGrid(tab: Tab, neededRow: Int) {
+        val requests = buildJsonArray {
+            if (tab.columnCount < COLUMNS) addJsonObject {
+                putJsonObject("appendDimension") { put("sheetId", LOG_SHEET_ID); put("dimension", "COLUMNS"); put("length", COLUMNS - tab.columnCount) }
+            }
+            if (neededRow > tab.rowCount) addJsonObject {
+                putJsonObject("appendDimension") { put("sheetId", LOG_SHEET_ID); put("dimension", "ROWS"); put("length", neededRow - tab.rowCount + 500) }
+            }
+        }
+        if (requests.isNotEmpty()) batchUpdate(requests)
+    }
+
+    private fun a1(tabTitle: String, range: String): String = SheetLayout.a1(tabTitle, range)
 
     private suspend fun readRows(tab: Tab): List<SheetRow> {
         val url = api.sheets("spreadsheets", spreadsheetId, "values", a1(tab.title, "A2:G"))
@@ -59,20 +93,12 @@ class GoogleSheetBackend(
         val tab = tab()
         val last = readRows(tab).lastOrNull { it.hasData }?.rowNumber ?: 1
         val target = last + 1
-        if (target > tab.rowCount) {
-            batchUpdate(buildJsonArray {
-                addJsonObject {
-                    putJsonObject("appendDimension") {
-                        put("sheetId", LOG_SHEET_ID); put("dimension", "ROWS"); put("length", 500)
-                    }
-                }
-            })
-        }
+        ensureGrid(tab, target)
         val cells = buildJsonArray {
             add(SheetValues.dateCell(row.date))
             add(row.timeIn?.let { SheetValues.timeCell(it) } ?: "")
             add(row.timeOut?.let { SheetValues.timeCell(it) } ?: "")
-            add(JsonNull) // D: Hours is the header array formula's output — skip.
+            add(JsonNull) // D: Hours is the header array formula's output — skipped by the API.
             add(row.location.sheetLabel)
             add(SheetValues.textCell(row.note))
             add(row.source)
@@ -81,7 +107,9 @@ class GoogleSheetBackend(
     }
 
     override suspend fun updateRow(rowNumber: Int, update: RowUpdate) {
-        val title = tab().title
+        val tab = tab()
+        ensureGrid(tab, rowNumber)
+        val title = tab.title
         val data = buildList {
             update.timeOut?.let { add(a1(title, "C$rowNumber") to single(SheetValues.timeCell(it))) }
             update.location?.let { add(a1(title, "E$rowNumber") to single(it.sheetLabel)) }
@@ -113,16 +141,31 @@ class GoogleSheetBackend(
         api.post(api.sheets("spreadsheets", "$spreadsheetId:batchUpdate").build(), buildJsonObject { put("requests", requests) })
     }
 
+    override suspend fun isTrashed(): Boolean {
+        val file = api.get(api.drive("files", spreadsheetId).addQueryParameter("fields", "trashed").build())
+        return file["trashed"]?.jsonPrimitive?.boolean == true
+    }
+
     // ---- sharing (Drive permissions on the app-created file) ----------------------------
 
+    /** Everyone with access except the owner — including link, group and domain shares and editors. */
     override suspend fun listViewers(): List<Viewer> {
         val url = api.drive("files", spreadsheetId, "permissions")
-            .addQueryParameter("fields", "permissions(id,type,role,emailAddress,displayName)")
+            .addQueryParameter("fields", "permissions(id,type,role,emailAddress,displayName,domain)")
             .build()
         val perms = api.get(url)["permissions"]?.jsonArray ?: return emptyList()
         return perms.map { it.jsonObject }
-            .filter { it.str("role") != "owner" && it.str("type") == "user" }
-            .map { Viewer(it.str("id")!!, it.str("emailAddress") ?: "", it.str("displayName")) }
+            .filter { it.str("role") != "owner" }
+            .map {
+                Viewer(
+                    permissionId = it.str("id")!!,
+                    email = it.str("emailAddress") ?: "",
+                    displayName = it.str("displayName"),
+                    type = it.str("type") ?: "user",
+                    role = it.str("role") ?: "reader",
+                    domain = it.str("domain"),
+                )
+            }
     }
 
     override suspend fun addViewer(email: String) {
@@ -142,70 +185,27 @@ class GoogleSheetBackend(
 
     companion object {
         const val LOG_SHEET_ID = 0
+        const val COLUMNS = 7
     }
 }
 
 internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
-/** Finds or creates the app's spreadsheet. */
-class SheetProvisioner(private val api: GoogleApi) {
+/** Header row + formatting of the Log tab; idempotent, so it can be re-run. */
+internal object SheetLayout {
+    fun a1(tabTitle: String, range: String): String = "'" + tabTitle.replace("'", "''") + "'!" + range
 
-    data class SheetInfo(val id: String, val title: String)
-
-    suspend fun accountEmail(): String {
-        val about = api.get(api.drive("about").addQueryParameter("fields", "user(emailAddress)").build())
-        return about["user"]?.jsonObject?.str("emailAddress") ?: throw GoogleApiException(200, null, "No e-mail in Drive about()")
-    }
-
-    /** Most recently modified spreadsheet previously created by this app, if any. */
-    suspend fun findExisting(): SheetInfo? {
-        val url = api.drive("files")
-            .addQueryParameter("q", "appProperties has { key='$APP_PROPERTY_KEY' and value='$APP_PROPERTY_VALUE' } and trashed=false and mimeType='application/vnd.google-apps.spreadsheet'")
-            .addQueryParameter("orderBy", "modifiedTime desc")
-            .addQueryParameter("pageSize", "5")
-            .addQueryParameter("fields", "files(id,name)")
-            .build()
-        val file = api.get(url)["files"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
-        return SheetInfo(file.str("id")!!, file.str("name") ?: DEFAULT_TITLE)
-    }
-
-    suspend fun create(timeZone: String, title: String = DEFAULT_TITLE): SheetInfo {
-        val created = api.post(api.sheets("spreadsheets").build(), buildJsonObject {
-            putJsonObject("properties") {
-                put("title", title)
-                put("locale", "en_GB")
-                put("timeZone", timeZone)
-            }
-            putJsonArray("sheets") {
-                addJsonObject {
-                    putJsonObject("properties") {
-                        put("sheetId", GoogleSheetBackend.LOG_SHEET_ID)
-                        put("title", "Log")
-                        putJsonObject("gridProperties") {
-                            put("rowCount", 1000); put("columnCount", 7); put("frozenRowCount", 1)
-                        }
-                    }
-                }
-            }
-        })
-        val id = created.str("spreadsheetId") ?: throw GoogleApiException(200, null, "Sheets did not return an id")
-
-        // Header row (D1 holds the Hours array formula).
+    suspend fun writeHeaderAndFormat(api: GoogleApi, spreadsheetId: String, tabTitle: String) {
+        val range = a1(tabTitle, "A1:G1")
         api.put(
-            api.sheets("spreadsheets", id, "values", "'Log'!A1:G1").addQueryParameter("valueInputOption", "USER_ENTERED").build(),
+            api.sheets("spreadsheets", spreadsheetId, "values", range).addQueryParameter("valueInputOption", "USER_ENTERED").build(),
             buildJsonObject {
-                put("range", "'Log'!A1:G1")
+                put("range", range)
                 put("majorDimension", "ROWS")
                 putJsonArray("values") { add(buildJsonArray { SheetValues.HEADER_ROW.forEach { add(it) } }) }
             },
         )
-        api.post(api.sheets("spreadsheets", "$id:batchUpdate").build(), buildJsonObject { put("requests", formattingRequests()) })
-
-        // Tag the file so a reinstall / new phone finds the same sheet.
-        api.patch(api.drive("files", id).addQueryParameter("fields", "id").build(), buildJsonObject {
-            putJsonObject("appProperties") { put(APP_PROPERTY_KEY, APP_PROPERTY_VALUE) }
-        })
-        return SheetInfo(id, title)
+        api.post(api.sheets("spreadsheets", "$spreadsheetId:batchUpdate").build(), buildJsonObject { put("requests", formattingRequests()) })
     }
 
     private fun formattingRequests(): JsonArray = buildJsonArray {
@@ -224,7 +224,7 @@ class SheetProvisioner(private val api: GoogleApi) {
         // Bold header on the brand cream.
         addJsonObject {
             putJsonObject("repeatCell") {
-                put("range", range(0, 1, 0, 7))
+                put("range", range(0, 1, 0, GoogleSheetBackend.COLUMNS))
                 putJsonObject("cell") {
                     putJsonObject("userEnteredFormat") {
                         putJsonObject("textFormat") { put("bold", true) }
@@ -264,10 +264,110 @@ class SheetProvisioner(private val api: GoogleApi) {
             }
         }
     }
+}
+
+/** Finds or creates the app's spreadsheet. */
+class SheetProvisioner(private val api: GoogleApi) {
+
+    data class SheetInfo(val id: String, val title: String)
+
+    suspend fun accountEmail(): String {
+        val about = api.get(api.drive("about").addQueryParameter("fields", "user(emailAddress)").build())
+        return about["user"]?.jsonObject?.str("emailAddress") ?: throw GoogleApiException(200, null, "No e-mail in Drive about()")
+    }
+
+    /** The sheet with [id] if the app can still open it and it isn't trashed. */
+    suspend fun byId(id: String): SheetInfo? {
+        val file = try {
+            api.get(api.drive("files", id).addQueryParameter("fields", "id,name,trashed").build())
+        } catch (_: SheetMissingException) {
+            return null
+        }
+        if (file["trashed"]?.jsonPrimitive?.boolean == true) return null
+        return SheetInfo(id, file.str("name") ?: DEFAULT_TITLE)
+    }
+
+    /** Most recently modified spreadsheet previously created by this app, if any. */
+    suspend fun findExisting(): SheetInfo? {
+        val url = api.drive("files")
+            .addQueryParameter("q", "appProperties has { key='$APP_PROPERTY_KEY' and value='$APP_PROPERTY_VALUE' } and trashed=false and mimeType='$SPREADSHEET_MIME'")
+            .addQueryParameter("orderBy", "modifiedTime desc")
+            .addQueryParameter("pageSize", "5")
+            .addQueryParameter("fields", "files(id,name,appProperties)")
+            .build()
+        val file = api.get(url)["files"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+        val id = file.str("id")!!
+        // A previous attempt was interrupted after the file was created: finish its set-up.
+        if (file["appProperties"]?.jsonObject?.str(SETUP_KEY) == SETUP_PENDING) finishSetup(id)
+        return SheetInfo(id, file.str("name") ?: DEFAULT_TITLE)
+    }
+
+    /**
+     * Creates the spreadsheet through Drive so it is tagged (appProperties) in the same call —
+     * an interrupted set-up can never leave an untagged duplicate behind.
+     */
+    suspend fun create(timeZone: String, title: String = DEFAULT_TITLE): SheetInfo {
+        val created = api.post(api.drive("files").addQueryParameter("fields", "id,name").build(), buildJsonObject {
+            put("name", title)
+            put("mimeType", SPREADSHEET_MIME)
+            putJsonObject("appProperties") { put(APP_PROPERTY_KEY, APP_PROPERTY_VALUE); put(SETUP_KEY, SETUP_PENDING) }
+        })
+        val id = created.str("id") ?: throw GoogleApiException(200, null, "Drive did not return an id")
+        finishSetup(id, timeZone)
+        return SheetInfo(id, created.str("name") ?: title)
+    }
+
+    private suspend fun finishSetup(id: String, timeZone: String? = null) {
+        // The first tab of a new spreadsheet has sheetId 0: rename it "Log" and freeze the header.
+        val sheets = api.get(api.sheets("spreadsheets", id).addQueryParameter("fields", "sheets.properties(sheetId,title)").build())["sheets"]
+            ?.jsonArray.orEmpty().map { it.jsonObject["properties"]!!.jsonObject }
+        val hasLog = sheets.any { it["sheetId"]?.jsonPrimitive?.int == GoogleSheetBackend.LOG_SHEET_ID }
+        val requests = buildJsonArray {
+            spreadsheetProps(timeZone)
+            if (hasLog) addJsonObject {
+                putJsonObject("updateSheetProperties") {
+                    putJsonObject("properties") {
+                        put("sheetId", GoogleSheetBackend.LOG_SHEET_ID)
+                        put("title", "Log")
+                        putJsonObject("gridProperties") { put("frozenRowCount", 1) }
+                    }
+                    put("fields", "title,gridProperties.frozenRowCount")
+                }
+            } else addJsonObject {
+                putJsonObject("addSheet") {
+                    putJsonObject("properties") {
+                        put("sheetId", GoogleSheetBackend.LOG_SHEET_ID); put("title", "Log")
+                        putJsonObject("gridProperties") { put("rowCount", 1000); put("columnCount", GoogleSheetBackend.COLUMNS); put("frozenRowCount", 1) }
+                    }
+                }
+            }
+        }
+        api.post(api.sheets("spreadsheets", "$id:batchUpdate").build(), buildJsonObject { put("requests", requests) })
+        SheetLayout.writeHeaderAndFormat(api, id, "Log")
+        api.patch(api.drive("files", id).addQueryParameter("fields", "id").build(), buildJsonObject {
+            putJsonObject("appProperties") { put(SETUP_KEY, SETUP_DONE) }
+        })
+    }
+
+    private fun JsonArrayBuilder.spreadsheetProps(timeZone: String?) {
+        addJsonObject {
+            putJsonObject("updateSpreadsheetProperties") {
+                putJsonObject("properties") {
+                    put("locale", "en_GB")
+                    timeZone?.let { put("timeZone", it) }
+                }
+                put("fields", if (timeZone != null) "locale,timeZone" else "locale")
+            }
+        }
+    }
 
     companion object {
         const val DEFAULT_TITLE = "שעות – Work hours"
         const val APP_PROPERTY_KEY = "shaotLog"
         const val APP_PROPERTY_VALUE = "v1"
+        private const val SETUP_KEY = "shaotSetup"
+        private const val SETUP_PENDING = "pending"
+        private const val SETUP_DONE = "done"
+        private const val SPREADSHEET_MIME = "application/vnd.google-apps.spreadsheet"
     }
 }

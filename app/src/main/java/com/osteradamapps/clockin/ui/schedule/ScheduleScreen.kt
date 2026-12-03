@@ -58,6 +58,7 @@ import com.osteradamapps.clockin.ui.appContainer
 import com.osteradamapps.clockin.ui.components.LocationToggle
 import com.osteradamapps.clockin.ui.components.TimePickerDialog
 import com.osteradamapps.clockin.ui.components.locationLabel
+import com.osteradamapps.clockin.ui.components.rememberIs24Hour
 import com.osteradamapps.clockin.util.TimeFormat
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -78,6 +79,7 @@ fun ScheduleScreen() {
     var editing by remember { mutableStateOf<ScheduleEntry?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<ScheduleEntry?>(null) }
+    val is24 = rememberIs24Hour()
     val sorted = schedule.sortedBy { WEEK_ORDER.indexOf(it.dayOfWeek) }
 
     Scaffold(
@@ -108,7 +110,7 @@ fun ScheduleScreen() {
                 Text(stringResource(R.string.schedule_empty_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.schedule_empty_body, TimeFormat.hhmm(settings.reminderMinutes)),
+                    stringResource(R.string.schedule_empty_body, TimeFormat.display(settings.reminderMinutes, is24)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -118,7 +120,7 @@ fun ScheduleScreen() {
             LazyColumn(Modifier.fillMaxSize().padding(inner).testTag("schedule_list")) {
                 item {
                     Text(
-                        stringResource(R.string.schedule_explainer, TimeFormat.hhmm(settings.reminderMinutes)),
+                        stringResource(R.string.schedule_explainer, TimeFormat.display(settings.reminderMinutes, is24)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -128,7 +130,7 @@ fun ScheduleScreen() {
                     ListItem(
                         headlineContent = { Text(TimeFormat.dayName(e.dayOfWeek)) },
                         supportingContent = {
-                            Text("${TimeFormat.hhmm(e.startMinutes)} – ${TimeFormat.hhmm(e.endMinutes)} · ${locationLabel(e.location)} · ${TimeFormat.hours(e.durationMinutes)}")
+                            Text("${TimeFormat.display(e.startMinutes, is24)} – ${TimeFormat.display(e.endMinutes, is24)} · ${locationLabel(e.location)} · ${TimeFormat.hours(e.durationMinutes)}")
                         },
                         trailingContent = {
                             IconButton(onClick = { confirmDelete = e }, modifier = Modifier.testTag("delete_${e.day}")) {
@@ -165,10 +167,10 @@ fun ScheduleScreen() {
             existingDays = schedule.map { it.day }.toSet(),
             onDismiss = { adding = false; editing = null },
             onSave = { entries ->
-                scope.launch {
-                    val base = editing?.let { old -> schedule.filterNot { it.day == old.day } } ?: schedule
-                    container.store.setSchedule(mergeSchedule(base, entries))
-                }
+                // Capture before clearing: the coroutine runs after `editing` is reset.
+                val old = editing
+                val base = old?.let { o -> schedule.filterNot { it.day == o.day } } ?: schedule
+                scope.launch { container.store.setSchedule(mergeSchedule(base, entries)) }
                 adding = false; editing = null
             },
         )
@@ -178,7 +180,7 @@ fun ScheduleScreen() {
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(stringResource(R.string.delete_entry, TimeFormat.dayName(e.dayOfWeek))) },
-            text = { Text("${TimeFormat.hhmm(e.startMinutes)} – ${TimeFormat.hhmm(e.endMinutes)} · ${locationLabel(e.location)}") },
+            text = { Text("${TimeFormat.display(e.startMinutes, is24)} – ${TimeFormat.display(e.endMinutes, is24)} · ${locationLabel(e.location)}") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -206,6 +208,7 @@ private fun ScheduleEditorDialog(
     var end by rememberSaveable { mutableStateOf(initial?.endMinutes ?: (17 * 60 + 30)) }
     var location by rememberSaveable { mutableStateOf(initial?.location ?: WorkLocation.OFFICE) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
+    val is24 = rememberIs24Hour()
     val valid = days.isNotEmpty() && end > start
     val replacing = days.filter { it in existingDays && it != initial?.day }
 
@@ -234,13 +237,13 @@ private fun ScheduleEditorDialog(
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.schedule_start), style = MaterialTheme.typography.labelLarge)
                         OutlinedButton(onClick = { picker = "start" }, modifier = Modifier.fillMaxWidth().testTag("schedule_start")) {
-                            Text(TimeFormat.hhmm(start), style = MaterialTheme.typography.titleLarge)
+                            Text(TimeFormat.display(start, is24), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                         }
                     }
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.schedule_end), style = MaterialTheme.typography.labelLarge)
                         OutlinedButton(onClick = { picker = "end" }, modifier = Modifier.fillMaxWidth().testTag("schedule_end")) {
-                            Text(TimeFormat.hhmm(end), style = MaterialTheme.typography.titleLarge)
+                            Text(TimeFormat.display(end, is24), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                         }
                     }
                 }

@@ -86,6 +86,10 @@ fun TimePickerDialog(
     )
 }
 
+/** Whether the device uses 24-hour time (display only; the sheet is always 24h). */
+@Composable
+fun rememberIs24Hour(): Boolean = DateFormat.is24HourFormat(LocalContext.current)
+
 /** Office / Away segmented toggle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

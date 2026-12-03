@@ -26,6 +26,9 @@ data class ClockUiState(
     val today: LocalDate,
     val nowMinutes: Int,
     val sessions: List<Session> = emptyList(),
+    /** The session the user is clocked into — may have started on an earlier day. */
+    val openSession: Session? = null,
+    val failedCount: Int = 0,
     val editedIn: Int? = null,
     val editedOut: Int? = null,
     val location: WorkLocation = WorkLocation.OFFICE,
@@ -33,7 +36,7 @@ data class ClockUiState(
     val pendingCount: Int = 0,
     val sync: SyncState = SyncState(),
 ) {
-    val openSession: Session? get() = sessions.lastOrNull { it.isOpen }
+    val openSinceEarlierDay: Boolean get() = openSession != null && openSession.date != today.toString()
     val timeInShown: Int get() = openSession?.timeIn ?: editedIn ?: nowMinutes
     val timeOutShown: Int get() = editedOut ?: nowMinutes
     val loggedTodayMinutes: Int get() = sessions.sumOf { it.durationMinutes ?: 0 }
@@ -64,18 +67,25 @@ class ClockViewModel(private val c: AppContainer) : ViewModel() {
 
     private val todaySessions = ticker.flatMapLatest { (date, _) -> c.repository.sessionsFor(date) }
 
-    val state: StateFlow<ClockUiState> = combine(ticker, todaySessions, draft, c.store.queue, c.store.syncState) { (date, now), sessions, d, queue, sync ->
-        val open = sessions.lastOrNull { it.isOpen }
+    private data class Status(val open: Session?, val pending: Int, val failed: Int, val sync: SyncState)
+
+    private val status = combine(c.repository.openSession, c.store.queue, c.store.failed, c.store.syncState) { open, queue, failed, sync ->
+        Status(open, queue.size, failed.size, sync)
+    }
+
+    val state: StateFlow<ClockUiState> = combine(ticker, todaySessions, draft, status) { (date, now), sessions, d, st ->
         ClockUiState(
             today = date,
             nowMinutes = now,
             sessions = sessions,
+            openSession = st.open,
+            failedCount = st.failed,
             editedIn = d.editedIn,
             editedOut = d.editedOut,
-            location = d.location ?: open?.location ?: WorkLocation.OFFICE,
+            location = d.location ?: st.open?.location ?: WorkLocation.OFFICE,
             note = d.note,
-            pendingCount = queue.size,
-            sync = sync,
+            pendingCount = st.pending,
+            sync = st.sync,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClockUiState(c.repository.today(), c.repository.nowMinutes()))
 
@@ -103,12 +113,15 @@ class ClockViewModel(private val c: AppContainer) : ViewModel() {
         when (val r = c.repository.clockOut(time, s.location, s.note)) {
             ActionResult.Ok -> {
                 draft.value = Draft()
-                val duration = open?.timeIn?.let { time - it } ?: 0
+                val duration = open?.timeIn?.let { Math.floorMod(time - it, 24 * 60) } ?: 0
                 messages.send(ClockMessage.ClockedOut(time, duration))
             }
             is ActionResult.Rejected -> messages.send(ClockMessage.Rejected(r.reason))
         }
     }
+
+    fun retryFailed() = viewModelScope.launch { c.repository.retryFailed() }
+    fun discardFailed() = viewModelScope.launch { c.repository.discardFailed() }
 
     /** Pull today's rows from the sheet (manual edits) and flush pending writes. */
     fun refresh() = viewModelScope.launch {

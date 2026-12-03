@@ -56,7 +56,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 val time = intent.getIntExtra(EXTRA_IN, -1).takeIf { it in 0 until 1440 } ?: return
                 val result = container.repository.clockIn(time, WorkLocation.OFFICE, "", date)
                 val title = when (result) {
-                    ActionResult.Ok -> context.getString(R.string.arrival_clocked_in, TimeFormat.hhmm(time))
+                    ActionResult.Ok -> context.getString(R.string.arrival_clocked_in, Notifications.time(context, time))
                     else -> context.getString(R.string.arrival_already_clocked_in)
                 }
                 Notifications.showConfirmation(context, Notifications.ID_ARRIVAL, title, context.getString(R.string.location_office))

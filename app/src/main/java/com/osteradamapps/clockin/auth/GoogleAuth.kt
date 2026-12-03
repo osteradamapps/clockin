@@ -9,10 +9,13 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.osteradamapps.clockin.sheets.AuthRequiredException
 import com.osteradamapps.clockin.sheets.TokenProvider
 import kotlinx.coroutines.tasks.await
+import java.io.IOException
 
 /**
  * Google authorization through Play services' AuthorizationClient.
@@ -36,12 +39,23 @@ class GoogleAuth(private val context: Context) {
     fun resultFromIntent(activity: Activity, data: Intent?): AuthorizationResult =
         Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(data)
 
-    /** Silent token for background work; throws [AuthRequiredException] when the user must act. */
+    /**
+     * Silent token for background work. Throws [AuthRequiredException] only when the user
+     * really has to act (consent / sign-in); connectivity problems surface as [IOException]
+     * so callers retry instead of showing "access expired".
+     */
     suspend fun silentToken(email: String): String {
         val result = try {
             Identity.getAuthorizationClient(context).authorize(request(email)).await()
+        } catch (e: ApiException) {
+            if (e.statusCode in TRANSIENT_CODES) throw IOException("Play services: ${e.statusCode}", e)
+            throw AuthRequiredException("Authorization failed: ${e.statusCode}", e)
+        } catch (e: IOException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            throw AuthRequiredException("Authorization failed: ${e.javaClass.simpleName}", e)
+            throw IOException("Authorization unavailable: ${e.javaClass.simpleName}", e)
         }
         if (result.hasResolution()) throw AuthRequiredException()
         if (!hasDriveScope(result)) throw AuthRequiredException("Sheet access was not granted")
@@ -75,6 +89,10 @@ class GoogleAuth(private val context: Context) {
     companion object {
         const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
         private const val ACCOUNT_TYPE = "com.google"
+        private val TRANSIENT_CODES = setOf(
+            CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT, CommonStatusCodes.INTERNAL_ERROR,
+            CommonStatusCodes.INTERRUPTED, CommonStatusCodes.API_NOT_CONNECTED,
+        )
 
         fun hasDriveScope(result: AuthorizationResult): Boolean =
             result.grantedScopes.any { it == DRIVE_FILE_SCOPE }

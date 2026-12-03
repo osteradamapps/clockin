@@ -97,15 +97,15 @@ object SheetValues {
     fun timeCell(minutes: Int): String = TimeFormat.hhmm(minutes)
 
     /**
-     * User-typed text is written with USER_ENTERED, so a note such as "=IMPORTXML(…)" or
-     * "+1" would become a formula. Prefix those with an apostrophe so Sheets stores plain
-     * text (formula/CSV injection, CWE-1236).
+     * User-typed text is written with USER_ENTERED, so a note such as "=IMPORTXML(…)" would
+     * become a formula (formula/CSV injection, CWE-1236) and "1/2", "TRUE" or "0501234567"
+     * would be turned into a date, boolean or number. A leading apostrophe makes Sheets store
+     * the text exactly as typed; the apostrophe itself is not shown or returned by the API.
      */
     fun textCell(text: String): String {
         val t = text.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(MAX_TEXT)
-        return if (t.isNotEmpty() && t[0] in FORMULA_TRIGGERS) "'$t" else t
+        return if (t.isEmpty()) "" else "'$t"
     }
 
-    private val FORMULA_TRIGGERS = charArrayOf('=', '+', '-', '@', '\'')
     private const val MAX_TEXT = 500
 }

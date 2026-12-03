@@ -37,12 +37,27 @@ data class RowUpdate(
     val source: String? = null,
 )
 
-data class Viewer(val permissionId: String, val email: String, val displayName: String?)
+/** One Drive permission on the sheet (other than the owner). */
+data class Viewer(
+    val permissionId: String,
+    val email: String,
+    val displayName: String?,
+    /** Drive permission type: user, group, domain or anyone. */
+    val type: String = "user",
+    /** Drive role: reader, commenter or writer. */
+    val role: String = "reader",
+    val domain: String? = null,
+)
 
 interface SheetBackend {
     suspend fun readRows(): List<SheetRow>
     suspend fun appendRow(row: RowWrite)
     suspend fun updateRow(rowNumber: Int, update: RowUpdate)
+}
+
+/** Optional health check: is the spreadsheet in the Drive trash? */
+interface SheetHealth {
+    suspend fun isTrashed(): Boolean
 }
 
 interface SheetSharing {
