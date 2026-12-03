@@ -56,6 +56,10 @@ object TimeFormat {
     fun longDate(date: LocalDate, locale: Locale = Locale.getDefault()): String =
         DateTimeFormatter.ofPattern("EEEE, d MMMM", locale).format(date)
 
+    /** "24 Oct" */
+    fun dayMonth(date: LocalDate, locale: Locale = Locale.getDefault()): String =
+        DateTimeFormatter.ofPattern("d MMM", locale).format(date)
+
     /** "Thu, 3 Dec" */
     fun shortDate(date: LocalDate, locale: Locale = Locale.getDefault()): String =
         DateTimeFormatter.ofPattern("EEE, d MMM", locale).format(date)

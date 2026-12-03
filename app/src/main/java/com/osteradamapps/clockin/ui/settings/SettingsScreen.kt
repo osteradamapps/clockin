@@ -10,6 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.MyLocation
@@ -43,6 +48,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -84,6 +91,7 @@ import com.osteradamapps.clockin.data.Settings
 import com.osteradamapps.clockin.data.WorkGeofence
 import com.osteradamapps.clockin.detect.DetectionStatus
 import com.osteradamapps.clockin.detect.WorkDetection
+import com.osteradamapps.clockin.domain.Periods
 import com.osteradamapps.clockin.notify.Notifications
 import com.osteradamapps.clockin.sheets.Viewer
 import com.osteradamapps.clockin.ui.appContainer
@@ -96,7 +104,7 @@ import com.osteradamapps.clockin.util.TimeFormat
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private enum class SettingsDialog { REMINDER_TIME, SHARE, WIFI, LOCATION, SIGN_OUT, DEMO_SHEET }
+private enum class SettingsDialog { REMINDER_TIME, SHARE, WIFI, LOCATION, SIGN_OUT, DEMO_SHEET, MONTH_START }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,7 +179,11 @@ fun SettingsScreen(account: AccountState) {
                 onClick = {
                     if (account.demoMode) {
                         dialog = SettingsDialog.DEMO_SHEET
-                    } else account.sheetUrl?.let { url ->
+                    } else account.sheetUrl?.let { base ->
+                        // Monthly sheets: jump straight to the current period's tab.
+                        val url = if (settings.monthlyTabs) {
+                            base + "#gid=" + Periods.periodFor(java.time.LocalDate.now(container.clock), settings.monthStartDay).sheetId
+                        } else base
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (_: ActivityNotFoundException) { }
@@ -184,6 +196,29 @@ fun SettingsScreen(account: AccountState) {
                 subtitle = stringResource(R.string.settings_share_sub),
                 tag = "share_sheet",
                 onClick = { dialog = SettingsDialog.SHARE },
+            )
+
+            // ---- Monthly sheets ---------------------------------------------------------
+            SectionHeader(stringResource(R.string.settings_monthly))
+            SwitchItem(
+                icon = Icons.Outlined.CalendarMonth,
+                title = stringResource(R.string.settings_monthly_switch),
+                subtitle = stringResource(R.string.settings_monthly_sub),
+                checked = settings.monthlyTabs,
+                onChange = { on -> scope.launch { container.store.setMonthlyTabs(on) } },
+                tag = "monthly_switch",
+            )
+            val period = Periods.periodFor(java.time.LocalDate.now(container.clock), settings.monthStartDay)
+            Item(
+                icon = Icons.Outlined.Today,
+                title = stringResource(R.string.settings_month_start, settings.monthStartDay),
+                subtitle = stringResource(
+                    R.string.settings_month_current,
+                    TimeFormat.dayMonth(period.start), TimeFormat.dayMonth(period.end), period.tabTitle,
+                ),
+                tag = "month_start",
+                enabled = settings.monthlyTabs,
+                onClick = { dialog = SettingsDialog.MONTH_START },
             )
 
             // ---- Reminders --------------------------------------------------------------
@@ -303,6 +338,10 @@ fun SettingsScreen(account: AccountState) {
             }
         }
         SettingsDialog.DEMO_SHEET -> DemoSheetDialog(onDismiss = { dialog = null })
+        SettingsDialog.MONTH_START -> MonthStartDialog(settings.monthStartDay, onDismiss = { dialog = null }) { day ->
+            scope.launch { container.store.setMonthStartDay(day) }
+            dialog = null
+        }
         null -> Unit
     }
 }
@@ -610,6 +649,45 @@ private fun SignOutDialog(account: AccountState, pendingCount: Int, onDismiss: (
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MonthStartDialog(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var day by rememberSaveable { mutableIntStateOf(current) }
+    val today = java.time.LocalDate.now()
+    val period = Periods.periodFor(today, day)
+    val next = Periods.periodFor(period.end.plusDays(1), day)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("month_start_dialog"),
+        title = { Text(stringResource(R.string.month_start_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.month_start_explainer), style = MaterialTheme.typography.bodyMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..31).forEach { d ->
+                        FilterChip(
+                            selected = d == day,
+                            onClick = { day = d },
+                            label = { Text("$d", modifier = Modifier.widthIn(min = 18.dp), textAlign = TextAlign.Center) },
+                            modifier = Modifier.testTag("month_day_$d"),
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.month_start_preview, TimeFormat.dayMonth(period.start), TimeFormat.dayMonth(period.end), period.tabTitle) + "\n" +
+                        stringResource(R.string.month_start_preview, TimeFormat.dayMonth(next.start), TimeFormat.dayMonth(next.end), next.tabTitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("month_start_preview"),
+                )
+                if (day > 28) Text(stringResource(R.string.month_start_short_months), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(day) }, modifier = Modifier.testTag("month_start_save")) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
 /** Debug-only: shows what the demo backend "wrote to the sheet". */
 @Composable
 private fun DemoSheetDialog(onDismiss: () -> Unit) {
@@ -624,13 +702,16 @@ private fun DemoSheetDialog(onDismiss: () -> Unit) {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Date · In · Out · Location · Note · Source", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 if (rows.isEmpty()) Text(stringResource(R.string.demo_sheet_empty), style = MaterialTheme.typography.bodySmall)
-                rows.forEachIndexed { i, r ->
-                    Text(
-                        "${i + 2}. ${r.date} · ${r.timeIn?.let(TimeFormat::hhmm) ?: ""} · ${r.timeOut?.let(TimeFormat::hhmm) ?: ""} · " +
-                            "${r.location?.let { locationLabel(it) } ?: ""} · ${r.note} · ${r.source}",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("demo_row"),
-                    )
+                rows.groupBy { it.tab }.forEach { (tab, tabRows) ->
+                    Text("Tab “$tab”", style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("demo_tab"))
+                    tabRows.forEachIndexed { i, r ->
+                        Text(
+                            "${i + 2}. ${r.date} · ${r.timeIn?.let(TimeFormat::hhmm) ?: ""} · ${r.timeOut?.let(TimeFormat::hhmm) ?: ""} · " +
+                                "${r.location?.let { locationLabel(it) } ?: ""} · ${r.note} · ${r.source}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("demo_row"),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
             }

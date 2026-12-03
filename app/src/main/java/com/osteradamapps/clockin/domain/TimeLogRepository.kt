@@ -149,7 +149,7 @@ class TimeLogRepository(
         val backend = backends.backend() ?: return false
         val rows = try {
             if (backend is SheetHealth && backend.isTrashed()) throw SheetMissingException("The sheet is in the Drive trash")
-            backend.readRows()
+            backend.readRows(date)
         } catch (e: AuthRequiredException) {
             store.setSyncProblem(SyncProblem.AUTH, null); return false
         } catch (e: SheetMissingException) {

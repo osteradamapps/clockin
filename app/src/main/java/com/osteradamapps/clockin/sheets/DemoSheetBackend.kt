@@ -1,5 +1,6 @@
 package com.osteradamapps.clockin.sheets
 
+import com.osteradamapps.clockin.domain.TabPolicy
 import com.osteradamapps.clockin.model.WorkLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +18,10 @@ import java.util.UUID
  * Debug-only stand-in for the Google sheet (no account, no network). Rows live in a JSON
  * file in app-private storage so QA can see exactly what would have been written.
  */
-class DemoSheetBackend(private val file: File) : SheetBackend, SheetSharing {
+class DemoSheetBackend(
+    private val file: File,
+    private val tabPolicy: suspend () -> TabPolicy = { TabPolicy.SingleLog },
+) : SheetBackend, SheetSharing {
 
     @Serializable
     data class DemoRow(
@@ -27,6 +31,7 @@ class DemoSheetBackend(private val file: File) : SheetBackend, SheetSharing {
         val location: WorkLocation? = null,
         val note: String = "",
         val source: String = "",
+        val tab: String = "Log",
     )
 
     @Serializable
@@ -54,21 +59,38 @@ class DemoSheetBackend(private val file: File) : SheetBackend, SheetSharing {
 
     suspend fun clear() = mutex.withLock { save(DemoData()) }
 
-    override suspend fun readRows(): List<SheetRow> = mutex.withLock {
-        load().rows.mapIndexed { i, r ->
-            SheetRow(i + 2, runCatching { LocalDate.parse(r.date) }.getOrNull(), r.timeIn, r.timeOut, r.location, r.note, r.source)
+    private suspend fun tabFor(date: LocalDate): String = tabPolicy().targetFor(date).title
+
+    /** Indexes (into all rows) of the rows in [tab], in sheet order; row number = position + 2. */
+    private fun indexesIn(d: DemoData, tab: String) = d.rows.indices.filter { d.rows[it].tab == tab }
+
+    override suspend fun readRows(date: LocalDate): List<SheetRow> {
+        val tab = tabFor(date)
+        return mutex.withLock {
+            val d = load()
+            indexesIn(d, tab).mapIndexed { i, idx ->
+                val r = d.rows[idx]
+                SheetRow(i + 2, runCatching { LocalDate.parse(r.date) }.getOrNull(), r.timeIn, r.timeOut, r.location, r.note, r.source)
+            }
         }
     }
 
-    override suspend fun appendRow(row: RowWrite) = mutex.withLock {
-        val d = load()
-        save(d.copy(rows = d.rows + DemoRow(row.date.toString(), row.timeIn, row.timeOut, row.location, row.note, row.source)))
+    override suspend fun appendRow(row: RowWrite) {
+        val tab = tabFor(row.date)
+        mutex.withLock {
+            val d = load()
+            save(d.copy(rows = d.rows + DemoRow(row.date.toString(), row.timeIn, row.timeOut, row.location, row.note, row.source, tab)))
+        }
     }
 
-    override suspend fun updateRow(rowNumber: Int, update: RowUpdate) = mutex.withLock {
+    override suspend fun updateRow(date: LocalDate, rowNumber: Int, update: RowUpdate) {
+        val tab = tabFor(date)
+        mutex.withLock { updateLocked(tab, rowNumber, update) }
+    }
+
+    private suspend fun updateLocked(tab: String, rowNumber: Int, update: RowUpdate) {
         val d = load()
-        val idx = rowNumber - 2
-        require(idx in d.rows.indices) { "No row $rowNumber" }
+        val idx = indexesIn(d, tab).getOrNull(rowNumber - 2) ?: error("No row $rowNumber in $tab")
         val r = d.rows[idx]
         val updated = r.copy(
             timeOut = update.timeOut ?: r.timeOut,

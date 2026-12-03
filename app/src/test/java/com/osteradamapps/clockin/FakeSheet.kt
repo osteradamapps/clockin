@@ -19,7 +19,7 @@ class FakeSheet : SheetBackend {
     var failWith: Exception? = null
     var writes = 0
 
-    override suspend fun readRows(): List<SheetRow> {
+    override suspend fun readRows(date: LocalDate): List<SheetRow> {
         failWith?.let { throw it }
         return rows.mapIndexed { i, r -> SheetRow(i + 2, r.date, r.timeIn, r.timeOut, r.location, r.note, r.source) }
     }
@@ -30,7 +30,7 @@ class FakeSheet : SheetBackend {
         rows += Row(row.date, row.timeIn, row.timeOut, row.location, row.note, row.source)
     }
 
-    override suspend fun updateRow(rowNumber: Int, update: RowUpdate) {
+    override suspend fun updateRow(date: LocalDate, rowNumber: Int, update: RowUpdate) {
         failWith?.let { throw it }
         writes++
         val r = rows[rowNumber - 2]

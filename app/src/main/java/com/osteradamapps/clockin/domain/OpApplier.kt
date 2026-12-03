@@ -18,7 +18,7 @@ object OpApplier {
 
     suspend fun apply(op: PendingOp, sheet: SheetBackend) {
         val date = LocalDate.parse(op.date)
-        val rows = sheet.readRows().filter { it.date == date }
+        val rows = sheet.readRows(date).filter { it.date == date }
         when (op) {
             is PendingOp.ClockIn -> {
                 val alreadyThere = rows.any { it.timeIn == op.timeIn }
@@ -30,7 +30,7 @@ object OpApplier {
             is PendingOp.ClockOut -> {
                 val open = rows.lastOrNull { it.timeIn == op.timeIn && it.timeOut == null }
                 when {
-                    open != null -> sheet.updateRow(open.rowNumber, RowUpdate(
+                    open != null -> sheet.updateRow(date, open.rowNumber, RowUpdate(
                         timeOut = op.timeOut,
                         location = op.location,
                         note = op.note.takeIf { it.isNotBlank() },
@@ -44,7 +44,7 @@ object OpApplier {
             is PendingOp.LogDay -> {
                 val open = if (op.completesOpenSession) rows.lastOrNull { it.timeIn == op.timeIn && it.timeOut == null } else null
                 when {
-                    open != null -> sheet.updateRow(open.rowNumber, RowUpdate(
+                    open != null -> sheet.updateRow(date, open.rowNumber, RowUpdate(
                         timeOut = op.timeOut,
                         location = op.location,
                         source = Sources.APP_AND_SCHEDULE,

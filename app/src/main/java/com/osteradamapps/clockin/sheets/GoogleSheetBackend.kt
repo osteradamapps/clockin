@@ -17,59 +17,72 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import com.osteradamapps.clockin.domain.TabPolicy
+import com.osteradamapps.clockin.domain.TabTarget
+import java.time.LocalDate
 
 /**
  * Hours log in a Google spreadsheet the app created (drive.file scope).
- * The log tab is found by its sheetId, so renaming it in Sheets doesn't break the app; if
- * the tab was deleted it is recreated, and if columns were deleted they are re-added.
+ *
+ * [tabs] decides which tab holds a given date: the single "Log" tab, or one tab per monthly
+ * period ("Nov 2026"). Tabs are found by a stable sheetId, so renaming them in Sheets doesn't
+ * break the app; a missing tab is created (or recreated) with header and formatting, and
+ * columns/rows the user deleted are re-added before writing.
  */
 class GoogleSheetBackend(
     private val api: GoogleApi,
     private val spreadsheetId: String,
+    private val tabs: TabPolicy = TabPolicy.SingleLog,
 ) : SheetBackend, SheetSharing, SheetHealth {
 
-    private data class Tab(val title: String, val rowCount: Int, val columnCount: Int)
+    private data class Tab(val sheetId: Int, val title: String, val rowCount: Int, val columnCount: Int)
 
-    private suspend fun tab(): Tab {
+    private suspend fun tab(date: LocalDate): Tab {
+        val target = tabs.targetFor(date)
         val url = api.sheets("spreadsheets", spreadsheetId)
             .addQueryParameter("fields", "sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))")
             .build()
         val props = api.get(url)["sheets"]?.jsonArray.orEmpty().map { it.jsonObject["properties"]!!.jsonObject }
-        val log = props.firstOrNull { it["sheetId"]?.jsonPrimitive?.int == LOG_SHEET_ID }
-            ?: return recreateLogTab(props.map { it.str("title").orEmpty() }.toSet())
-        val grid = log["gridProperties"]?.jsonObject
+        val found = props.firstOrNull { it["sheetId"]?.jsonPrimitive?.int == target.sheetId }
+            ?: return createTab(target, props.map { it.str("title").orEmpty() }.toSet())
+        val grid = found["gridProperties"]?.jsonObject
         return Tab(
-            title = log.str("title")!!,
+            sheetId = target.sheetId,
+            title = found.str("title")!!,
             rowCount = grid?.get("rowCount")?.jsonPrimitive?.int ?: 1000,
             columnCount = grid?.get("columnCount")?.jsonPrimitive?.int ?: COLUMNS,
         )
     }
 
-    /** The user deleted the Log tab: add it back (with header and formatting) instead of writing elsewhere. */
-    private suspend fun recreateLogTab(existingTitles: Set<String>): Tab {
-        val title = generateSequence(1) { it + 1 }.map { if (it == 1) "Log" else "Log $it" }.first { it !in existingTitles }
+    /**
+     * Adds the tab for [target] — a new monthly tab (placed first, so the current month is
+     * on top), or the Log tab again if the user deleted it — with header and formatting.
+     */
+    private suspend fun createTab(target: TabTarget, existingTitles: Set<String>): Tab {
+        val title = generateSequence(1) { it + 1 }.map { if (it == 1) target.title else "${target.title} ($it)" }.first { it !in existingTitles }
         batchUpdate(buildJsonArray {
             addJsonObject {
                 putJsonObject("addSheet") {
                     putJsonObject("properties") {
-                        put("sheetId", LOG_SHEET_ID)
+                        put("sheetId", target.sheetId)
                         put("title", title)
+                        if (target.sheetId != LOG_SHEET_ID) put("index", 0)
                         putJsonObject("gridProperties") { put("rowCount", 1000); put("columnCount", COLUMNS); put("frozenRowCount", 1) }
                     }
                 }
             }
         })
-        SheetLayout.writeHeaderAndFormat(api, spreadsheetId, title)
-        return Tab(title, 1000, COLUMNS)
+        SheetLayout.writeHeaderAndFormat(api, spreadsheetId, title, target.sheetId)
+        return Tab(target.sheetId, title, 1000, COLUMNS)
     }
 
     private suspend fun ensureGrid(tab: Tab, neededRow: Int) {
         val requests = buildJsonArray {
             if (tab.columnCount < COLUMNS) addJsonObject {
-                putJsonObject("appendDimension") { put("sheetId", LOG_SHEET_ID); put("dimension", "COLUMNS"); put("length", COLUMNS - tab.columnCount) }
+                putJsonObject("appendDimension") { put("sheetId", tab.sheetId); put("dimension", "COLUMNS"); put("length", COLUMNS - tab.columnCount) }
             }
             if (neededRow > tab.rowCount) addJsonObject {
-                putJsonObject("appendDimension") { put("sheetId", LOG_SHEET_ID); put("dimension", "ROWS"); put("length", neededRow - tab.rowCount + 500) }
+                putJsonObject("appendDimension") { put("sheetId", tab.sheetId); put("dimension", "ROWS"); put("length", neededRow - tab.rowCount + 500) }
             }
         }
         if (requests.isNotEmpty()) batchUpdate(requests)
@@ -87,10 +100,10 @@ class GoogleSheetBackend(
         return values.mapIndexed { i, row -> SheetValues.parseRow(i + 2, row as? JsonArray ?: JsonArray(emptyList())) }
     }
 
-    override suspend fun readRows(): List<SheetRow> = readRows(tab())
+    override suspend fun readRows(date: LocalDate): List<SheetRow> = readRows(tab(date))
 
     override suspend fun appendRow(row: RowWrite) {
-        val tab = tab()
+        val tab = tab(row.date)
         val last = readRows(tab).lastOrNull { it.hasData }?.rowNumber ?: 1
         val target = last + 1
         ensureGrid(tab, target)
@@ -106,8 +119,8 @@ class GoogleSheetBackend(
         writeValues(listOf(a1(tab.title, "A$target:G$target") to cells))
     }
 
-    override suspend fun updateRow(rowNumber: Int, update: RowUpdate) {
-        val tab = tab()
+    override suspend fun updateRow(date: LocalDate, rowNumber: Int, update: RowUpdate) {
+        val tab = tab(date)
         ensureGrid(tab, rowNumber)
         val title = tab.title
         val data = buildList {
@@ -184,7 +197,7 @@ class GoogleSheetBackend(
     }
 
     companion object {
-        const val LOG_SHEET_ID = 0
+        const val LOG_SHEET_ID = TabPolicy.LOG_SHEET_ID
         const val COLUMNS = 7
     }
 }
@@ -195,7 +208,7 @@ internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive
 internal object SheetLayout {
     fun a1(tabTitle: String, range: String): String = "'" + tabTitle.replace("'", "''") + "'!" + range
 
-    suspend fun writeHeaderAndFormat(api: GoogleApi, spreadsheetId: String, tabTitle: String) {
+    suspend fun writeHeaderAndFormat(api: GoogleApi, spreadsheetId: String, tabTitle: String, sheetId: Int = GoogleSheetBackend.LOG_SHEET_ID) {
         val range = a1(tabTitle, "A1:G1")
         api.put(
             api.sheets("spreadsheets", spreadsheetId, "values", range).addQueryParameter("valueInputOption", "USER_ENTERED").build(),
@@ -205,11 +218,10 @@ internal object SheetLayout {
                 putJsonArray("values") { add(buildJsonArray { SheetValues.HEADER_ROW.forEach { add(it) } }) }
             },
         )
-        api.post(api.sheets("spreadsheets", "$spreadsheetId:batchUpdate").build(), buildJsonObject { put("requests", formattingRequests()) })
+        api.post(api.sheets("spreadsheets", "$spreadsheetId:batchUpdate").build(), buildJsonObject { put("requests", formattingRequests(sheetId)) })
     }
 
-    private fun formattingRequests(): JsonArray = buildJsonArray {
-        val sid = GoogleSheetBackend.LOG_SHEET_ID
+    private fun formattingRequests(sid: Int): JsonArray = buildJsonArray {
         fun range(r0: Int, r1: Int?, c0: Int, c1: Int) = buildJsonObject {
             put("sheetId", sid); put("startRowIndex", r0); r1?.let { put("endRowIndex", it) }
             put("startColumnIndex", c0); put("endColumnIndex", c1)

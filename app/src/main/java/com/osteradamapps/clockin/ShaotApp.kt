@@ -47,13 +47,13 @@ class AppContainer(val context: Context, val clock: Clock = SystemZoneClock) {
         .callTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    val demoSheet = DemoSheetBackend(File(context.filesDir, "demo_sheet.json"))
+    val demoSheet = DemoSheetBackend(File(context.filesDir, "demo_sheet.json")) { store.settings.first().tabPolicy }
 
     private suspend fun googleBackend(): GoogleSheetBackend? {
         val account = store.account.first()
         val email = account.email ?: return null
         val sheetId = account.sheetId ?: return null
-        return GoogleSheetBackend(GoogleApi(http, auth.tokenProvider(email)), sheetId)
+        return GoogleSheetBackend(GoogleApi(http, auth.tokenProvider(email)), sheetId, store.settings.first().tabPolicy)
     }
 
     val backends = BackendProvider {

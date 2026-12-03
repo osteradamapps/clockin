@@ -45,6 +45,9 @@ class GoogleSheetBackendTest {
                         ["", "", "", "", "", "", ""]
                     ]}""")
                     path.contains("values:batchUpdate") -> json("{}")
+                    path.contains("/values/'Dec 2026'!A2:G") -> json("{}")
+                    path.contains("/values/'Dec 2026'!A1:G1") -> json("{}")
+                    path.contains(":batchUpdate") -> json("{}")
                     path.startsWith("/drive/v3/files/sid/permissions?fields") -> json("""{"permissions":[
                         {"id":"p0","type":"user","role":"owner","emailAddress":"me@example.com"},
                         {"id":"p1","type":"user","role":"reader","emailAddress":"boss@example.com","displayName":"Boss"},
@@ -73,7 +76,7 @@ class GoogleSheetBackendTest {
     private fun json(s: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(s)
 
     @Test fun `reads rows using serial dates and the tab found by sheetId`() = runBlocking {
-        val rows = backend.readRows()
+        val rows = backend.readRows(LocalDate.of(2026, 12, 3))
         assertEquals(4, rows.size)
         assertEquals(LocalDate.of(2026, 12, 3), rows[0].date)
         assertEquals(510, rows[0].timeIn)
@@ -104,7 +107,7 @@ class GoogleSheetBackendTest {
     }
 
     @Test fun `update only touches the changed cells`() = runBlocking {
-        backend.updateRow(3, RowUpdate(timeOut = 1050, location = WorkLocation.OFFICE))
+        backend.updateRow(LocalDate.of(2026, 12, 3), 3, RowUpdate(timeOut = 1050, location = WorkLocation.OFFICE))
         val (_, body) = requests.last { it.first.path!!.contains("values:batchUpdate") }
         val ranges = Json.parseToJsonElement(body).jsonObject["data"]!!.jsonArray.map { it.jsonObject["range"]!!.jsonPrimitive.content }
         assertEquals(listOf("'My log'!C3", "'My log'!E3"), ranges)
@@ -126,9 +129,30 @@ class GoogleSheetBackendTest {
         assertTrue(requests.last().first.path!!.endsWith("/permissions/p1"))
     }
 
+    @Test fun `monthly mode creates the period tab first with header, then writes into it`() = runBlocking {
+        val monthly = GoogleSheetBackend(
+            GoogleApi(OkHttpClient(), object : TokenProvider {
+                override suspend fun token() = "t"
+                override suspend fun invalidate(token: String) {}
+            }, server.url("/v4/"), server.url("/drive/v3/")),
+            "sid", com.osteradamapps.clockin.domain.TabPolicy.Monthly(24),
+        )
+        // 3 Dec with periods starting on the 24th → 24 Nov – 23 Dec → "Dec 2026" (sheetId 202612)
+        monthly.appendRow(RowWrite(LocalDate.of(2026, 12, 3), 510, null, WorkLocation.OFFICE, "", "App"))
+        val bodies = requests.filter { it.first.method == "POST" || it.first.method == "PUT" }.map { it.second }
+        val addSheet = Json.parseToJsonElement(bodies.first { it.contains("addSheet") }).jsonObject["requests"]!!.jsonArray[0]
+            .jsonObject["addSheet"]!!.jsonObject["properties"]!!.jsonObject
+        assertEquals(202612, addSheet["sheetId"]!!.jsonPrimitive.content.toInt())
+        assertEquals("Dec 2026", addSheet["title"]!!.jsonPrimitive.content)
+        assertEquals(0, addSheet["index"]!!.jsonPrimitive.content.toInt())
+        assertTrue(bodies.any { it.contains("'Dec 2026'!A1:G1") && it.contains("ARRAYFORMULA") })
+        val write = Json.parseToJsonElement(bodies.last { it.contains("valueInputOption") && it.contains("data") }).jsonObject
+        assertEquals("'Dec 2026'!A2:G2", write["data"]!!.jsonArray[0].jsonObject["range"]!!.jsonPrimitive.content)
+    }
+
     @Test fun `a 401 refreshes the token once and retries`() = runBlocking {
         rejectFirstToken = true
-        assertEquals(4, backend.readRows().size)
+        assertEquals(4, backend.readRows(LocalDate.of(2026, 12, 3)).size)
         // First call is rejected with t1, then retried once with a fresh token on the same URL.
         assertEquals("Bearer t1", requests[0].first.getHeader("Authorization"))
         assertEquals("Bearer t2", requests[1].first.getHeader("Authorization"))
@@ -140,6 +164,6 @@ class GoogleSheetBackendTest {
         GoogleSheetBackend(GoogleApi(OkHttpClient(), object : TokenProvider {
             override suspend fun token() = "t"
             override suspend fun invalidate(token: String) {}
-        }, server.url("/v4/"), server.url("/drive/v3/")), "gone").readRows()
+        }, server.url("/v4/"), server.url("/drive/v3/")), "gone").readRows(LocalDate.of(2026, 12, 3))
     }
 }

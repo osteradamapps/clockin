@@ -101,6 +101,15 @@
     <string name="settings_open_sheet">Open the sheet to view or edit it by hand</string>
     <string name="settings_share">Share view-only access</string>
     <string name="settings_share_sub">Let other Google accounts see the sheet</string>
+    <string name="settings_monthly">Monthly sheets</string>
+    <string name="settings_monthly_switch">Start a new sheet each month</string>
+    <string name="settings_monthly_sub">Each period gets its own tab, named after the month it ends in</string>
+    <string name="settings_month_start">Month starts on day %1$d</string>
+    <string name="settings_month_current">Now: %1$s – %2$s → “%3$s”</string>
+    <string name="month_start_title">Month starts on</string>
+    <string name="month_start_explainer">Entries from this day until the day before it next month go to one sheet, named after the month the period ends in.</string>
+    <string name="month_start_preview">%1$s – %2$s → “%3$s”</string>
+    <string name="month_start_short_months">In shorter months the period starts on the month’s last day.</string>
     <string name="settings_reminders">End-of-day reminder</string>
     <string name="settings_eod_reminder">Ask me to log scheduled hours</string>
     <string name="settings_eod_reminder_sub">On scheduled days when you didn’t clock in and out</string>

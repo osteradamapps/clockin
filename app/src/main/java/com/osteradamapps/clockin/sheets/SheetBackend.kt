@@ -49,10 +49,16 @@ data class Viewer(
     val domain: String? = null,
 )
 
+/**
+ * The hours log. Rows live in the tab that holds their date (one "Log" tab, or one tab per
+ * monthly period), so reads and updates say which date they're about.
+ */
 interface SheetBackend {
-    suspend fun readRows(): List<SheetRow>
+    /** All rows of the tab that holds [date]. */
+    suspend fun readRows(date: LocalDate): List<SheetRow>
     suspend fun appendRow(row: RowWrite)
-    suspend fun updateRow(rowNumber: Int, update: RowUpdate)
+    /** Updates [rowNumber] in the tab that holds [date]. */
+    suspend fun updateRow(date: LocalDate, rowNumber: Int, update: RowUpdate)
 }
 
 /** Optional health check: is the spreadsheet in the Drive trash? */

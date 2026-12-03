@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.osteradamapps.clockin.BuildConfig
+import com.osteradamapps.clockin.domain.TabPolicy
 import com.osteradamapps.clockin.model.PendingOp
 import com.osteradamapps.clockin.model.ScheduleEntry
 import com.osteradamapps.clockin.model.Session
@@ -41,7 +42,13 @@ data class Settings(
     val detectionEnabled: Boolean = false,
     val workSsid: String? = null,
     val workGeofence: WorkGeofence? = null,
+    /** Start a new tab for each monthly period. */
+    val monthlyTabs: Boolean = false,
+    /** Day of month a period starts on (1–31; clamped to short months). */
+    val monthStartDay: Int = 1,
 ) {
+    val tabPolicy: TabPolicy get() = if (monthlyTabs) TabPolicy.Monthly(monthStartDay) else TabPolicy.SingleLog
+
     val hasWorkSignal: Boolean get() = workSsid != null || workGeofence != null
 
     companion object {
@@ -80,6 +87,8 @@ class AppStore(private val ds: DataStore<Preferences>, private val clock: Clock 
         val workLat = doublePreferencesKey("work_lat")
         val workLng = doublePreferencesKey("work_lng")
         val workRadius = floatPreferencesKey("work_radius")
+        val monthlyTabs = booleanPreferencesKey("monthly_tabs")
+        val monthStartDay = intPreferencesKey("month_start_day")
 
         val schedule = stringPreferencesKey("schedule_json")
         val sessions = stringPreferencesKey("sessions_json")
@@ -117,6 +126,8 @@ class AppStore(private val ds: DataStore<Preferences>, private val clock: Clock 
             workGeofence = if (lat != null && lng != null) {
                 WorkGeofence(lat, lng, p[K.workRadius] ?: Settings.DEFAULT_RADIUS_METERS)
             } else null,
+            monthlyTabs = p[K.monthlyTabs] ?: false,
+            monthStartDay = p[K.monthStartDay] ?: 1,
         )
     }.distinctUntilChanged()
 
@@ -171,6 +182,9 @@ class AppStore(private val ds: DataStore<Preferences>, private val clock: Clock 
     suspend fun setReminderEnabled(enabled: Boolean) = ds.edit { it[K.reminderEnabled] = enabled }
     suspend fun setReminderMinutes(minutes: Int) = ds.edit { it[K.reminderMinutes] = minutes }
     suspend fun setDetectionEnabled(enabled: Boolean) = ds.edit { it[K.detectionEnabled] = enabled }
+
+    suspend fun setMonthlyTabs(enabled: Boolean) = ds.edit { it[K.monthlyTabs] = enabled }
+    suspend fun setMonthStartDay(day: Int) = ds.edit { it[K.monthStartDay] = day.coerceIn(1, 31) }
 
     suspend fun setWorkSsid(ssid: String?) = ds.edit {
         if (ssid.isNullOrBlank()) it.remove(K.workSsid) else it[K.workSsid] = ssid.trim()
