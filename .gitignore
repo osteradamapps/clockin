@@ -1,0 +1,19 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material — never commit (CWE-798 / CWE-321)
+keystore.properties
+*.jks
+*.keystore
+*.p12
+
+# OS
+.DS_Store

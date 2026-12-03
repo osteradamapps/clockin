@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">שעות</string>
+
+    <!-- Tabs -->
+    <string name="tab_clock">Clock</string>
+    <string name="tab_schedule">Schedule</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="location_office">Office</string>
+    <string name="location_away">Away</string>
+    <string name="save">Save</string>
+    <string name="clear">Clear</string>
+    <string name="close">Close</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="now">Now</string>
+    <string name="retry">Retry</string>
+    <string name="not_set">Not set</string>
+    <string name="picker_keyboard">Type the time</string>
+    <string name="picker_dial">Use the clock dial</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_tagline">Track your working hours in a Google Sheet you own.</string>
+    <string name="onboarding_signin_title">Sign in with Google</string>
+    <string name="onboarding_signin_body">The app creates a sheet in your Google Drive and writes each clock-in and clock-out to it. It can only see files it created — nothing else in your Drive.</string>
+    <string name="onboarding_sign_in">Sign in and allow sheet access</string>
+    <string name="onboarding_setting_up">Setting up your sheet…</string>
+    <string name="onboarding_ready_title">Your sheet is ready</string>
+    <string name="onboarding_ready_body">Hours will be saved to “%1$s”. Allow notifications so the app can remind you to log scheduled hours and offer to clock you in when you arrive at work.</string>
+    <string name="onboarding_allow_notifications">Allow notifications</string>
+    <string name="onboarding_not_now">Not now</string>
+    <string name="onboarding_demo">Try demo mode (no Google account)</string>
+    <string name="onboarding_demo_hint">Debug builds only. Entries are kept on this phone instead of a Google Sheet.</string>
+
+    <!-- Errors -->
+    <string name="error_cancelled">Sign-in was cancelled.</string>
+    <string name="error_missing_scope">Please allow access to the app’s sheet — it’s required to save your hours.</string>
+    <string name="error_network">No connection. Check your internet and try again.</string>
+    <string name="error_api_disabled">The Google Sheets or Drive API isn’t enabled in the Cloud project yet.</string>
+    <string name="error_google">Google returned an error: %1$s</string>
+    <string name="error_play_services">Google sign-in failed (code %1$d). If you just set up the Cloud project, check the Android client’s package name and SHA-1.</string>
+    <string name="error_generic">Something went wrong: %1$s</string>
+
+    <!-- Clock -->
+    <string name="time_in">Time in</string>
+    <string name="time_out">Time out</string>
+    <string name="clock_in">Clock in</string>
+    <string name="clock_out">Clock out</string>
+    <string name="caption_now">Current time · tap to edit</string>
+    <string name="caption_edited">Edited</string>
+    <string name="caption_clocked_in">Clocked in</string>
+    <string name="edit_time">Edit %1$s</string>
+    <string name="set_time_in">Set time in</string>
+    <string name="set_time_out">Set time out</string>
+    <string name="note_optional">Note (optional)</string>
+    <string name="today">Today</string>
+    <string name="status_not_clocked_in">Not clocked in yet today.</string>
+    <string name="status_clocked_in">Clocked in at %1$s · %2$s · %3$s so far</string>
+    <string name="status_logged_today">%1$s logged today.</string>
+    <string name="msg_clocked_in">Clocked in at %1$s</string>
+    <string name="msg_clocked_out">Clocked out at %1$s · %2$s</string>
+    <string name="msg_already_clocked_in">You’re already clocked in.</string>
+    <string name="msg_not_clocked_in">Clock in first.</string>
+    <string name="msg_out_before_in">Time out must be after time in.</string>
+    <string name="sync_ok">Synced</string>
+    <string name="sync_pending">%1$d to sync</string>
+    <string name="sync_problem">Not syncing</string>
+    <string name="demo_badge">Demo mode — nothing is sent to Google</string>
+    <string name="banner_auth">Google access expired, so new entries are waiting on this phone. Reconnect to sync them.</string>
+    <string name="banner_sheet_missing">The hours sheet can’t be found (deleted or moved to trash).</string>
+    <string name="banner_other">Some entries couldn’t be written to the sheet.</string>
+    <string name="reconnect">Reconnect Google</string>
+    <string name="recreate_sheet">Create a new sheet</string>
+
+    <!-- Schedule -->
+    <string name="schedule_title">Regular schedule</string>
+    <string name="schedule_add">Add schedule</string>
+    <string name="schedule_edit">Edit schedule</string>
+    <string name="schedule_empty_title">No regular schedule yet</string>
+    <string name="schedule_empty_body">Add the days and hours you usually work. On those days, if you didn’t clock in and out, you’ll be asked at %1$s whether to log the scheduled hours.</string>
+    <string name="schedule_explainer">On these days, unless you clocked in and out, you’ll be asked at %1$s whether to log the hours below.</string>
+    <string name="schedule_weekly_total">Weekly total: %1$s</string>
+    <string name="schedule_days">Days</string>
+    <string name="schedule_start">Start</string>
+    <string name="schedule_end">End</string>
+    <string name="schedule_end_after_start">End must be after start.</string>
+    <string name="schedule_replaces">Replaces the current entry for: %1$s</string>
+    <string name="delete_entry">Delete %1$s?</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_sheet">Google Sheet</string>
+    <string name="settings_signed_in">Signed in</string>
+    <string name="settings_demo_account">Demo account (debug build)</string>
+    <string name="settings_open_sheet">Open the sheet to view or edit it by hand</string>
+    <string name="settings_share">Share view-only access</string>
+    <string name="settings_share_sub">Let other Google accounts see the sheet</string>
+    <string name="settings_reminders">End-of-day reminder</string>
+    <string name="settings_eod_reminder">Ask me to log scheduled hours</string>
+    <string name="settings_eod_reminder_sub">On scheduled days when you didn’t clock in and out</string>
+    <string name="settings_reminder_time">Reminder time</string>
+    <string name="settings_notifications_off">Notifications are off, so reminders can’t be shown.</string>
+    <string name="settings_allow">Allow</string>
+    <string name="settings_detection">Arriving at work</string>
+    <string name="settings_detection_switch">Ask me to clock in when I arrive</string>
+    <string name="settings_detection_sub">Uses your work Wi-Fi and/or work location</string>
+    <string name="settings_detection_hint">Set a work Wi-Fi network or location below — either one is enough.</string>
+    <string name="settings_need_location">Location access is needed to recognise your work Wi-Fi or location.</string>
+    <string name="settings_need_background">Choose “Allow all the time” so arrival can be detected while the app is closed.</string>
+    <string name="settings_work_wifi">Work Wi-Fi</string>
+    <string name="settings_work_location">Work location</string>
+    <string name="settings_location_set">Set · %1$d m radius</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_version">שעות %1$s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_body">Your sheet stays in Google Drive and is found again when you sign back in. Your schedule and settings stay on this phone.</string>
+    <string name="sign_out_pending">%1$d entries haven’t synced yet and will be lost.</string>
+    <string name="sign_out_revoke">Also remove the app’s access to my Google account</string>
+
+    <!-- Sharing -->
+    <string name="share_explainer">People you add can open the sheet but not change it. Google e-mails them a link.</string>
+    <string name="share_email">Google account e-mail</string>
+    <string name="share_view_only">Share view-only</string>
+    <string name="share_done">Shared. They’ll get an e-mail from Google.</string>
+    <string name="share_people">People with view access</string>
+    <string name="share_nobody">Only you, for now.</string>
+    <string name="share_can_view">Can view</string>
+    <string name="share_remove">Remove %1$s</string>
+
+    <!-- Wi-Fi / location -->
+    <string name="wifi_explainer">When your phone joins this network, you’ll be asked whether to clock in.</string>
+    <string name="wifi_name">Network name (SSID)</string>
+    <string name="wifi_use_current">Use “%1$s”</string>
+    <string name="wifi_not_connected">Not connected to Wi-Fi right now — type the name instead.</string>
+    <string name="wifi_grant_to_detect">Allow location to detect the current network</string>
+    <string name="location_explainer">Stand at work and save your location. Entering this area will prompt you to clock in.</string>
+    <string name="location_use_current">Use my current location</string>
+    <string name="location_failed">Couldn’t get a location fix. Make sure location is on and try again.</string>
+    <string name="location_radius">Radius: %1$d m</string>
+    <string name="demo_sheet_title">Demo sheet</string>
+    <string name="demo_sheet_empty">No rows yet.</string>
+
+    <!-- Notifications -->
+    <string name="channel_reminders">End-of-day reminders</string>
+    <string name="channel_reminders_desc">Asks whether to log your scheduled hours.</string>
+    <string name="channel_arrival">Arriving at work</string>
+    <string name="channel_arrival_desc">Offers to clock you in when you reach work.</string>
+    <string name="channel_sync">Sync status</string>
+    <string name="channel_sync_desc">Confirmations and sheet sync problems.</string>
+    <string name="eod_title">Log today’s scheduled hours?</string>
+    <string name="eod_text">%1$s · %2$s–%3$s · %4$s</string>
+    <string name="eod_detail_clock_in">Starts at your %1$s clock-in, ends at the scheduled time.</string>
+    <string name="eod_detail_schedule">From your regular schedule.</string>
+    <string name="eod_action_log">Log hours</string>
+    <string name="eod_logged">Logged ✓</string>
+    <string name="eod_already_logged">Already logged for that day</string>
+    <string name="action_not_today">Not today</string>
+    <string name="action_not_now">Not now</string>
+    <string name="arrival_title">At work?</string>
+    <string name="arrival_text">Clock in at %1$s · %2$s (%3$s)</string>
+    <string name="arrival_action_clock_in">Clock in %1$s</string>
+    <string name="arrival_clocked_in">Clocked in at %1$s ✓</string>
+    <string name="arrival_already_clocked_in">Already clocked in today</string>
+    <string name="signal_wifi">on “%1$s”</string>
+    <string name="signal_location">at your work location</string>
+    <string name="reconnect_title">Reconnect your Google account</string>
+    <string name="reconnect_text">Google access expired. Your entries are safe on this phone — open the app and tap Reconnect to sync them.</string>
+    <string name="sync_failed_title">Couldn’t update the sheet</string>
+    <string name="sync_failed_text">Open the app for details.</string>
+    <string name="syncing">Syncing hours…</string>
+</resources>
